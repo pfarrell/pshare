@@ -2,7 +2,8 @@
 // touches window.Spotify. Not unit-tested (the SDK can't run in jsdom): keep logic out of here
 // and in spotifySource.js / useSpotifyPlayback.js, which are tested against a fake adapter.
 
-const SDK_SRC = 'https://sdk.scdn.co/spotify-player.js';
+const SDK_ORIGIN = 'https://sdk.scdn.co/';
+const SDK_SRC = `${SDK_ORIGIN}spotify-player.js`;
 const PLAY_URL = 'https://api.spotify.com/v1/me/player/play';
 const PLAY_TIMEOUT_MS = 8000;
 // playUri always starts from 0, so a matching state further in than this is the *previous*
@@ -28,6 +29,18 @@ const loadSdk = () => {
     });
   }
   return sdkPromise;
+};
+
+// Throws the loaded SDK away (its script, its hidden embedded iframe, window.Spotify) so the
+// next loadSdk() starts from scratch. Needed after network outages: the iframe can wedge
+// (its dealer websocket keeps failing) and every Spotify.Player built inside it gets a device
+// id Spotify never hears about, so plays 404. Verified on the kiosk that a reloaded SDK in the
+// same page registers a working device.
+const unloadSdk = () => {
+  document.querySelectorAll(`iframe[src^="${SDK_ORIGIN}"], script[src^="${SDK_ORIGIN}"]`)
+    .forEach((el) => el.remove());
+  delete window.Spotify;
+  sdkPromise = null;
 };
 
 // SDK state -> { uri, positionMs, durationMs, paused, loading } (or null: nothing is playing
@@ -121,6 +134,9 @@ export const createSpotifySdkAdapter = ({ name, getOAuthToken }) => {
       player = null; // first, so events the old player fires while disconnecting are dropped
       old?.disconnect();
     },
+
+    // Call after disconnect(); the next load() fetches the SDK again.
+    unloadSdk,
 
     activate: () => player?.activateElement(),
 

@@ -88,10 +88,12 @@ export const useSpotifyPlayback = () => {
       if (!canPlaySpotify({ status, isSecureContext: window.isSecureContext, isIOS: isIOSDevice() })) return;
 
       adapter = createSpotifySdkAdapter({ name: isJukeboxMode() ? 'P·Share Jukebox' : 'P·Share', getOAuthToken });
-      // Replaces a stale SDK player with a fresh one (same adapter and listeners); resolves to
-      // the new device id. The onReady listener below also re-registers the source.
+      // Replaces a stale SDK player with a fresh one (same adapter and listeners) built on a
+      // freshly loaded SDK, since a new player inside a wedged SDK stays stale; resolves to the
+      // new device id. The onReady listener below also re-registers the source.
       const reconnect = async () => {
         adapter.disconnect();
+        adapter.unloadSdk();
         await adapter.load();
         if (cancelled) throw new Error('Spotify playback was unmounted');
         return adapter.connect();

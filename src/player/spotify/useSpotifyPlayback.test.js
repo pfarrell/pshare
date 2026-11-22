@@ -25,6 +25,7 @@ const fakeAdapter = () => {
     load: vi.fn(() => Promise.resolve()),
     connect: vi.fn(() => Promise.resolve('device-1')),
     disconnect: vi.fn(),
+    unloadSdk: vi.fn(),
     activate: vi.fn(() => Promise.resolve()),
     playUri: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
@@ -452,7 +453,7 @@ test('clears the source on unmount', async () => {
   expect(adapter.disconnect).toHaveBeenCalled();
 });
 
-test('a stale device is rebuilt (disconnect, load, connect) and the track retried on the new device', async () => {
+test('a stale device is rebuilt from a freshly loaded SDK (disconnect, unload, load, connect) and the track retried on the new device', async () => {
   await mount();
   const source = usePlayerStore.getState().spotifySource;
   adapter.playUri
@@ -466,7 +467,13 @@ test('a stale device is rebuilt (disconnect, load, connect) and the track retrie
   warn.mockRestore();
 
   expect(adapter.disconnect).toHaveBeenCalledTimes(1);
+  // A new Spotify.Player in the old SDK iframe stays stale (seen on the kiosk after network
+  // outages), so the SDK itself is thrown away and loaded again.
+  expect(adapter.unloadSdk).toHaveBeenCalledTimes(1);
   expect(adapter.load).toHaveBeenCalledTimes(1);
+  const order = (fn) => fn.mock.invocationCallOrder[0];
+  expect(order(adapter.disconnect)).toBeLessThan(order(adapter.unloadSdk));
+  expect(order(adapter.unloadSdk)).toBeLessThan(order(adapter.load));
   expect(adapter.playUri).toHaveBeenLastCalledWith('spotify:track:1', 'device-2');
   expect(usePlayerStore.getState().spotifySource).toBe(source);
 });
