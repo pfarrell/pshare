@@ -32,6 +32,7 @@ const renderLayoutWithRoutes = (initialPath = '/') =>
       <Routes>
         <Route path="/account" element={<Layout><div>Account page</div></Layout>} />
         <Route path="/admin" element={<Layout><div>Admin page</div></Layout>} />
+        <Route path="/recent" element={<Layout><div>Recent page</div></Layout>} />
         <Route path="*" element={
           <Layout>
             <div>page content</div>
@@ -82,6 +83,13 @@ describe('Layout — logged-in hamburger menu', () => {
     expect(screen.queryByText('Filter', { selector: 'div' })).not.toBeInTheDocument();
     expect(screen.queryByText('Account')).not.toBeInTheDocument();
     expect(screen.queryByText('Logout')).not.toBeInTheDocument();
+  });
+
+  test('menu has a Recent link to the recently added page', () => {
+    renderLayoutWithRoutes('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
+    expect(screen.getByText('Recent page')).toBeInTheDocument();
   });
 
   test('shows Playlists, Collections, and Favorites', () => {
@@ -200,6 +208,12 @@ describe('Layout — logged-out hamburger menu', () => {
     expect(screen.getByText('Login / Sign Up')).toBeInTheDocument();
     expect(screen.queryByText('Account')).not.toBeInTheDocument();
     expect(screen.queryByText('Logout')).not.toBeInTheDocument();
+  });
+
+  test('has no Recent link (the album browse endpoints need a login)', () => {
+    renderLayout();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Recent' })).toBeNull();
   });
 });
 

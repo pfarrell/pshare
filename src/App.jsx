@@ -22,6 +22,7 @@ import Admin from './pages/Admin';
 import Playlists from './pages/Playlists';
 import Playlist from './pages/Playlist';
 import Collections from './pages/Collections';
+import Recent from './pages/Recent';
 import Collection from './pages/Collection';
 import AdminCollection from './pages/AdminCollection';
 import Login from './pages/Login';
@@ -305,6 +306,7 @@ function App() {
                       } />
                       <Route path="/playlists" element={<Playlists />} />
                       <Route path="/collections" element={<Collections />} />
+                      <Route path="/recent" element={<Recent />} />
                       <Route path="/collection/:id" element={<Collection />} />
                       <Route path="/tags/:name" element={<TagPage />} />
                       <Route path="/admin/collection/:id" element={<AdminCollection />} />
