@@ -3,6 +3,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Layout from './Layout';
 import { useAuthStore } from '../stores/authStore';
 import { useUnsavedChangesStore } from '../stores/unsavedChangesStore';
+import { useSpotifyVisibilityStore } from '../stores/spotifyVisibilityStore';
 
 vi.mock('./SearchBar', () => ({ default: () => null }));
 vi.mock('../services/api', () => ({
@@ -42,6 +43,18 @@ const renderLayoutWithRoutes = (initialPath = '/') =>
 
 beforeEach(() => {
   useAuthStore.setState({ user: null, isAuthenticated: false, isAdmin: false });
+  useSpotifyVisibilityStore.setState({ show: true });
+});
+
+describe('Layout — Spotify pill', () => {
+  test('header pill toggles Spotify visibility', () => {
+    renderLayout();
+    const pill = screen.getByRole('button', { name: 'Show Spotify' });
+    expect(pill).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(pill);
+    expect(pill).toHaveAttribute('aria-pressed', 'false');
+    expect(useSpotifyVisibilityStore.getState().show).toBe(false);
+  });
 });
 
 describe('Layout — logged-in hamburger menu', () => {

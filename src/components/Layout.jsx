@@ -12,6 +12,7 @@ import ProfileFilterChip from './ProfileFilterChip';
 import ProfilePickerControl from './ProfilePickerControl';
 import ThemeToggle from './ThemeToggle';
 import ViewModeToggle from './ViewModeToggle';
+import SpotifyVisibilityToggle from './SpotifyVisibilityToggle';
 import JukeboxRemote from './JukeboxRemote';
 
 const Layout = ({ children }) => {
@@ -160,8 +161,9 @@ const Layout = ({ children }) => {
             <SearchBar />
           </div>
 
-          <div className="view-mode-toggle-desktop">
+          <div className="view-mode-toggle-desktop" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <ViewModeToggle />
+            <SpotifyVisibilityToggle />
           </div>
 
           <ProfileFilterChip />
