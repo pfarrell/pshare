@@ -63,6 +63,28 @@ albums.get('/recent', requireAuth, async (c) => {
   })))
 })
 
+// GET /albums/newest?size=N&offset=N&profileId=N — gated, powers the Recent
+// page: albums by their newest approved track, newest first.
+albums.get('/newest', requireAuth, async (c) => {
+  const size = Math.min(Math.max(parseInt(c.req.query('size') ?? '60') || 60, 1), 200)
+  const offset = Math.max(parseInt(c.req.query('offset') ?? '0') || 0, 0)
+  const tagIds = await resolveProfileTagIds(c.req.query('profileId'))
+
+  const rows = await albumsService.newestAdded(size, offset, tagIds)
+  const albumIds = rows.rows.map((row: any) => row.id)
+  const trackCounts = await countsService.trackCountsByAlbumIds(albumIds)
+
+  return c.json(rows.rows.map((row: any) => ({
+    id: row.id,
+    title: row.title,
+    image_path: row.image_path,
+    artist: { id: row.artist_id, name: row.artist_name },
+    has_collaborators: row.has_collaborators,
+    track_count: trackCounts.get(row.id) ?? 0,
+    added_order: row.added_order,
+  })))
+})
+
 // GET /album/:id/summary
 // The page's second chance at a Wikipedia summary: GET /album/:id only waits
 // SUMMARY_DEADLINE_MS for it, so a slow Wikipedia leaves that response without

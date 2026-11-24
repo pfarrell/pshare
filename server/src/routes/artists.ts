@@ -34,12 +34,15 @@ async function fetchArtistDiscography(c: any, id: number, name: string, imagePat
     primary_artist_id: number
     primary_artist_name: string
     has_collaborators: boolean
+    added_order: number | null
   }>`
     SELECT albums.id, albums.title, albums.release_year, albums.image_path,
            pa.id AS primary_artist_id, pa.name AS primary_artist_name,
            EXISTS (
              SELECT 1 FROM artist_albums caa WHERE caa.album_id = albums.id AND caa.role = 'collaborator'
            ) AS has_collaborators,
+           -- "Recently added" sort key: newest approved track (created_at is unpopulated).
+           (SELECT MAX(t.id) FROM tracks t WHERE t.album_id = albums.id AND t.approved = true) AS added_order,
            (albums.release_year IS NOT NULL AND albums.release_year != '' AND albums.release_year != '0') AS has_release_year,
            CASE WHEN albums.release_year IS NOT NULL AND albums.release_year != '' AND albums.release_year != '0' THEN albums.release_year END AS sort_year
     FROM albums
@@ -63,6 +66,7 @@ async function fetchArtistDiscography(c: any, id: number, name: string, imagePat
     artist: { id: a.primary_artist_id, name: a.primary_artist_name },
     has_collaborators: a.has_collaborators,
     track_count: albumTrackCounts.get(a.id) ?? 0,
+    added_order: a.added_order,
   }))
 
   const singlesAlbumIds = allFilteredAlbums.filter(a => a.title === '_Singles').map(a => a.id)

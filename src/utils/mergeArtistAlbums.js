@@ -36,3 +36,14 @@ export const mergeArtistAlbums = (localAlbums, spotifyAlbums) => {
   }
   return merged.concat(spotify.slice(s));
 };
+
+// The artist page's "Recently added" order: local albums by added_order
+// (newest approved track id) descending, albums without one last, then the
+// Spotify albums (which have no added date) in their incoming order.
+const addedOrderOf = (entry) => (Number.isFinite(entry.album?.added_order) ? entry.album.added_order : -Infinity);
+
+export const sortByRecentlyAdded = (entries) => {
+  const list = Array.isArray(entries) ? entries : [];
+  const locals = list.filter((e) => e.kind === 'local').sort((a, b) => addedOrderOf(b) - addedOrderOf(a));
+  return locals.concat(list.filter((e) => e.kind !== 'local'));
+};

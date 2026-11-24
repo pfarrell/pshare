@@ -3,6 +3,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Layout from './Layout';
 import { useAuthStore } from '../stores/authStore';
 import { useUnsavedChangesStore } from '../stores/unsavedChangesStore';
+import { useSpotifyVisibilityStore } from '../stores/spotifyVisibilityStore';
 
 vi.mock('./SearchBar', () => ({ default: () => null }));
 vi.mock('../services/api', () => ({
@@ -31,6 +32,7 @@ const renderLayoutWithRoutes = (initialPath = '/') =>
       <Routes>
         <Route path="/account" element={<Layout><div>Account page</div></Layout>} />
         <Route path="/admin" element={<Layout><div>Admin page</div></Layout>} />
+        <Route path="/recent" element={<Layout><div>Recent page</div></Layout>} />
         <Route path="*" element={
           <Layout>
             <div>page content</div>
@@ -42,6 +44,18 @@ const renderLayoutWithRoutes = (initialPath = '/') =>
 
 beforeEach(() => {
   useAuthStore.setState({ user: null, isAuthenticated: false, isAdmin: false });
+  useSpotifyVisibilityStore.setState({ show: true });
+});
+
+describe('Layout — Spotify pill', () => {
+  test('header pill toggles Spotify visibility', () => {
+    renderLayout();
+    const pill = screen.getByRole('button', { name: 'Show Spotify' });
+    expect(pill).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(pill);
+    expect(pill).toHaveAttribute('aria-pressed', 'false');
+    expect(useSpotifyVisibilityStore.getState().show).toBe(false);
+  });
 });
 
 describe('Layout — logged-in hamburger menu', () => {
@@ -69,6 +83,13 @@ describe('Layout — logged-in hamburger menu', () => {
     expect(screen.queryByText('Filter', { selector: 'div' })).not.toBeInTheDocument();
     expect(screen.queryByText('Account')).not.toBeInTheDocument();
     expect(screen.queryByText('Logout')).not.toBeInTheDocument();
+  });
+
+  test('menu has a Recent link to the recently added page', () => {
+    renderLayoutWithRoutes('/');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
+    expect(screen.getByText('Recent page')).toBeInTheDocument();
   });
 
   test('shows Playlists, Collections, and Favorites', () => {
@@ -187,6 +208,12 @@ describe('Layout — logged-out hamburger menu', () => {
     expect(screen.getByText('Login / Sign Up')).toBeInTheDocument();
     expect(screen.queryByText('Account')).not.toBeInTheDocument();
     expect(screen.queryByText('Logout')).not.toBeInTheDocument();
+  });
+
+  test('has no Recent link (the album browse endpoints need a login)', () => {
+    renderLayout();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByRole('button', { name: 'Recent' })).toBeNull();
   });
 });
 

@@ -88,6 +88,39 @@ export function createAlbumsService(db: Kysely<Database>) {
       `.execute(db)
     },
 
+    // Albums ordered by their newest approved track ("recently added": albums
+    // and tracks have no populated created_at, so the track id stands in).
+    // Includes albums that just got new tracks; leaves out _Singles.
+    async newestAdded(size: number, offset: number, tagIds: number[] | null = null) {
+      if (tagIds && tagIds.length === 0) return { rows: [] } as any
+
+      const tagFilter = tagIds
+        ? sql`AND EXISTS (SELECT 1 FROM albums_tags at WHERE at.album_id = al.id AND at.tag_id IN (${sql.join(tagIds)}))`
+        : sql``
+
+      return sql<any>`
+        WITH added AS (
+          SELECT album_id, MAX(id) AS added_order
+          FROM tracks
+          WHERE approved = true AND album_id IS NOT NULL
+          GROUP BY album_id
+        )
+        SELECT al.id, al.title, al.image_path,
+               ar.id AS artist_id, ar.name AS artist_name,
+               EXISTS (
+                 SELECT 1 FROM artist_albums caa WHERE caa.album_id = al.id AND caa.role = 'collaborator'
+               ) AS has_collaborators,
+               a.added_order
+        FROM added a
+        INNER JOIN albums al ON al.id = a.album_id
+        INNER JOIN artists ar ON ar.id = al.artist_id
+        WHERE al.title != '_Singles'
+          ${tagFilter}
+        ORDER BY a.added_order DESC, al.id DESC
+        LIMIT ${size} OFFSET ${offset}
+      `.execute(db)
+    },
+
     async findAlbumById(id: number) {
       return db
         .selectFrom('albums')

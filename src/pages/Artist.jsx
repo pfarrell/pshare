@@ -26,8 +26,11 @@ import { useQueueActions } from '../hooks/useQueueActions';
 import SpotifyAlbumCard from '../components/SpotifyAlbumCard';
 import { SpotifyTrackRow } from '../components/SpotifyResults';
 import { useSpotifyArtistCatalog } from '../player/spotify/useSpotifyArtistAlbums';
+import { useShowSpotify } from '../player/spotify/useShowSpotify';
 import { isSpotifyTrack, toSpotifyQueueTrack } from '../utils/trackSource';
-import { mergeArtistAlbums } from '../utils/mergeArtistAlbums';
+import { mergeArtistAlbums, sortByRecentlyAdded } from '../utils/mergeArtistAlbums';
+import { useArtistAlbumSortStore } from '../stores/artistAlbumSortStore';
+import AlbumSortToggle from '../components/AlbumSortToggle';
 import { useSummaryRetry } from '../hooks/useSummaryRetry';
 
 const Artist = () => {
@@ -54,9 +57,11 @@ const Artist = () => {
   const isMobile = useIsMobile();
   const [showArtistModal, setShowArtistModal] = useState(false);
   const { overflowAction: overtoneAction, modal: overtoneModal } = useOvertoneAction(artistData?.artist?.musicbrainz_id);
+  const showSpotify = useShowSpotify();
+  const albumSort = useArtistAlbumSortStore((s) => s.sort);
   // #72: what Spotify has for this artist (empty unless this session can play Spotify):
   // albums the library doesn't own, or, for an artist not on Spotify, the tracks they guest on.
-  const { albums: spotifyAlbums, hasOwnReleases: onSpotify, guestTracks } = useSpotifyArtistCatalog(artistData?.artist?.id ?? null);
+  const { albums: spotifyAlbums, hasOwnReleases: onSpotify, guestTracks } = useSpotifyArtistCatalog(showSpotify ? artistData?.artist?.id ?? null : null);
   const { actions: headerActions, shouldIgnore } = useEntityHeaderActions({
     kind: 'artist',
     entity: artistData?.artist ?? null,
@@ -82,7 +87,8 @@ const Artist = () => {
   }
 
   const { artist, albums, singles, appears_on, performances, related_artists, members, group_albums, similar_artists } = artistData;
-  const mergedAlbums = mergeArtistAlbums(albums, spotifyAlbums);
+  const releaseOrder = mergeArtistAlbums(albums, spotifyAlbums);
+  const mergedAlbums = albumSort === 'added' ? sortByRecentlyAdded(releaseOrder) : releaseOrder;
 
   const handlePlaySingles = () => {
     if (singles?.length) {
@@ -234,12 +240,17 @@ const Artist = () => {
 
       {/* Albums Grid */}
       {/* #72: Spotify albums are merged in by year; local-only sessions see exactly the local list. */}
+      {mergedAlbums.length > 1 && (
+        <div className="artist-album-sort" style={{ display: 'flex', justifyContent: 'flex-end', margin: '0 0 0.5rem' }}>
+          <AlbumSortToggle />
+        </div>
+      )}
       {mergedAlbums.length > 0 && (
         <div className="artist-grid" style={{ minHeight: 'auto' }}>
           <CardGrid>
             {mergedAlbums.map((entry, i) => {
               const year = (e) => (e.kind === 'local' ? getAlbumYear(e.album.release_year) : e.album.releaseYear)
-              const showDivider = i > 0 && !!year(mergedAlbums[i - 1]) && !year(entry)
+              const showDivider = albumSort === 'release' && i > 0 && !!year(mergedAlbums[i - 1]) && !year(entry)
               const { album } = entry
               return (
                 <Fragment key={`${entry.kind}-${album.id}`}>

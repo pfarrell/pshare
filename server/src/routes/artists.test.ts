@@ -86,6 +86,22 @@ test('GET /artists/:id albums: own and collaborator albums with approved tracks,
   assert.equal(ids.includes(hidden.id) || ids.includes(empty.id) || ids.includes(unrelated.id), false)
 })
 
+test('GET /artists/:id albums carry added_order = newest approved track id', async () => {
+  const artist = await createArtist('added-order-artist')
+  const a = await createAlbum('added-order-a', artist.id)
+  const b = await createAlbum('added-order-b', artist.id)
+  await createTrack('added-order-a-1', a.id, artist.id)
+  const t2 = await createTrack('added-order-b-1', b.id, artist.id)
+  const t3 = await createTrack('added-order-a-2', a.id, artist.id)
+  const t4 = await createTrack('added-order-b-unapproved', b.id, artist.id)
+  await db.updateTable('tracks').set({ approved: false }).where('id', '=', t4.id).execute()
+
+  const res = await appWithUser().request(`/artists/${artist.id}`)
+  const body = await res.json()
+  assert.equal(body.albums.find((x: any) => x.id === a.id).added_order, t3.id)
+  assert.equal(body.albums.find((x: any) => x.id === b.id).added_order, t2.id)
+})
+
 test('POST /artists/:id/tracks/random draws from own and collaborator albums only', async () => {
   const artist = await createArtist('shuffle-artist')
   const other = await createArtist('shuffle-other')

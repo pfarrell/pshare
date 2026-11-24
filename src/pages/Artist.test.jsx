@@ -7,6 +7,8 @@ import { useFavoritesStore } from '../stores/favoritesStore';
 import { usePlayerStore } from '../stores/playerStore';
 import { apiService } from '../services/api';
 
+import { useArtistAlbumSortStore } from '../stores/artistAlbumSortStore';
+import { useSpotifyVisibilityStore } from '../stores/spotifyVisibilityStore';
 vi.mock('../components/TagsSection', () => ({ default: () => null }));
 vi.mock('../components/AddToCollectionModal', () => ({ default: () => null }));
 vi.mock('../services/api', () => ({
@@ -429,6 +431,21 @@ describe('Artist page — Spotify albums (#72)', () => {
     expect(apiService.getSpotifyArtistAlbums).not.toHaveBeenCalled();
     expect(document.querySelectorAll('.spotify-album-marker')).toHaveLength(0);
   });
+
+  test('eligible but header Spotify pill off: no Spotify request', async () => {
+    spotifyEligible.value = true;
+    useSpotifyVisibilityStore.setState({ show: false });
+    apiService.getSpotifyArtistAlbums.mockClear();
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [local(1, 'Fearless', '2008')] } });
+    try {
+      renderArtist();
+      await screen.findByText('Fearless');
+      expect(apiService.getSpotifyArtistAlbums).not.toHaveBeenCalled();
+      expect(screen.queryByText('Appears on Spotify')).toBeNull();
+    } finally {
+      useSpotifyVisibilityStore.setState({ show: true });
+    }
+  });
 });
 
 describe('Artist page — not on Spotify (#72)', () => {
@@ -493,5 +510,36 @@ describe('Artist page — Wikipedia summary retry', () => {
 
     expect(await screen.findByText(/Test Artist is a band\./)).toBeInTheDocument();
     expect(apiService.getArtistSummary).toHaveBeenCalledWith('1');
+  });
+});
+
+describe('Artist page — album sort', () => {
+  const album = (id, title, release_year, added_order) => ({ id, title, release_year, added_order, artist: { id: 1, name: 'Test Artist' } });
+  const titles = () => [...document.querySelectorAll('.artist-grid .artist-card h3, .artist-grid .result-row-title')].map((el) => el.textContent);
+
+  beforeEach(() => {
+    localStorage.removeItem('artist-album-sort');
+    useArtistAlbumSortStore.setState({ sort: 'release' });
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [
+      album(1, 'Newest Release', '2020', 3),
+      album(2, 'Middle Release', '2010', 9),
+      album(3, 'Undated', null, 5),
+    ] } });
+  });
+
+  test('defaults to release order with the year divider', async () => {
+    renderArtist();
+    await screen.findByText('Newest Release');
+    expect(titles().slice(0, 3)).toEqual(['Newest Release', 'Middle Release', 'Undated']);
+    expect(document.querySelector('.album-year-divider')).not.toBeNull();
+  });
+
+  test('Recently added orders by added_order and drops the year divider', async () => {
+    renderArtist();
+    await screen.findByText('Newest Release');
+    fireEvent.click(screen.getByRole('button', { name: 'Recently added' }));
+    expect(titles().slice(0, 3)).toEqual(['Middle Release', 'Undated', 'Newest Release']);
+    expect(document.querySelector('.album-year-divider')).toBeNull();
+    expect(localStorage.getItem('artist-album-sort')).toBe('added');
   });
 });

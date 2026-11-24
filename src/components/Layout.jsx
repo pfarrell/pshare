@@ -12,6 +12,7 @@ import ProfileFilterChip from './ProfileFilterChip';
 import ProfilePickerControl from './ProfilePickerControl';
 import ThemeToggle from './ThemeToggle';
 import ViewModeToggle from './ViewModeToggle';
+import SpotifyVisibilityToggle from './SpotifyVisibilityToggle';
 import JukeboxRemote from './JukeboxRemote';
 
 const Layout = ({ children }) => {
@@ -160,8 +161,9 @@ const Layout = ({ children }) => {
             <SearchBar />
           </div>
 
-          <div className="view-mode-toggle-desktop">
+          <div className="view-mode-toggle-desktop" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <ViewModeToggle />
+            <SpotifyVisibilityToggle />
           </div>
 
           <ProfileFilterChip />
@@ -223,6 +225,26 @@ const Layout = ({ children }) => {
                         onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
                       >
                         Home
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowDropdown(false);
+                          navigate('/recent');
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '0.5rem 1rem',
+                          background: 'none',
+                          border: 'none',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          fontSize: '0.875rem'
+                        }}
+                        onMouseEnter={(e) => e.target.style.backgroundColor = '#3a4853'}
+                        onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+                      >
+                        Recent
                       </button>
                       <button
                         onClick={() => {

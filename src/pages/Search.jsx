@@ -11,6 +11,7 @@ import SearchTypeFilterPills from '../components/SearchTypeFilterPills';
 import CardGrid from '../components/CardGrid';
 import SpotifyResults, { SpotifyResultCard, SpotifyTrackRow } from '../components/SpotifyResults';
 import { useCanPlaySpotify } from '../player/spotify/useCanPlaySpotify';
+import { useShowSpotify } from '../player/spotify/useShowSpotify';
 import { visibleSpotifyResults, spotifyItemCount } from '../utils/spotifyResults';
 import { mergeRankedResults, mergeTracks } from '../utils/mergeSearchResults';
 import { isSpotifyTrack, toSpotifyQueueTrack } from '../utils/trackSource';
@@ -59,6 +60,10 @@ const Search = () => {
   // Whether Spotify results can be played in-page (#72).
   const canPlay = useCanPlaySpotify();
   const isMobile = useIsMobile();
+  // Header pill (desktop) / playability (mobile). Spotify is still fetched so
+  // flipping the pill back on shows it without searching again.
+  const showSpotify = useShowSpotify();
+  const effectiveSpotifyOnly = spotifyOnly && showSpotify;
   const currentTrack = usePlayerStore((s) => s.currentTrack);
 
   // Fired alongside (not after) the local search and never awaited, so local
@@ -194,6 +199,11 @@ const Search = () => {
   // results, which Spotify-only mode replaces with the grouped Spotify
   // section): turning Spotify on clears the type selection, and picking a
   // type pill turns Spotify-only off.
+  // Hiding Spotify (header pill) drops out of Spotify-only mode for good.
+  useEffect(() => {
+    if (!showSpotify) setSpotifyOnly(false);
+  }, [showSpotify]);
+
   const toggleSpotifyOnly = () => {
     if (!spotifyOnly) setActiveTypes(new Set());
     setSpotifyOnly(!spotifyOnly);
@@ -238,7 +248,8 @@ const Search = () => {
   // Spotify items the library doesn't already have, mixed into the library
   // results by score (utils/mergeSearchResults.js). spotify.data is only
   // non-null when Spotify is configured and responded.
-  const visibleSpotify = visibleSpotifyResults(spotify.data);
+  const spotifyData = showSpotify ? spotify.data : null;
+  const visibleSpotify = visibleSpotifyResults(spotifyData);
   const mergedResults = mergeRankedResults(allResults, visibleSpotify.artists, visibleSpotify.albums, { hasMore });
   const mergedTracks = mergeTracks(results.tracks, visibleSpotify.tracks);
   const filteredResults = activeTypes.size === 0
@@ -259,8 +270,8 @@ const Search = () => {
   const totalResultCount = activeTypes.size === 0
     ? Object.values(mixedCounts).reduce((sum, n) => sum + n, 0)
     : [...activeTypes].reduce((sum, type) => sum + (mixedCounts[type] || 0), 0);
-  const spotifyCount = spotifyItemCount(spotify.data);
-  const showLocal = !spotifyOnly;
+  const spotifyCount = spotifyItemCount(spotifyData);
+  const showLocal = !effectiveSpotifyOnly;
 
   return (
     <div style={{ padding: '.5rem', maxWidth: '1400px', margin: '0 auto' }}>
@@ -272,8 +283,8 @@ const Search = () => {
         {spotifyCount > 0 && (
           <button
             type="button"
-            className={`search-type-pill${spotifyOnly ? ' active' : ''}`}
-            aria-pressed={spotifyOnly}
+            className={`search-type-pill${effectiveSpotifyOnly ? ' active' : ''}`}
+            aria-pressed={effectiveSpotifyOnly}
             onClick={toggleSpotifyOnly}
           >
             Spotify {spotifyCount}
@@ -369,8 +380,8 @@ const Search = () => {
       )}
 
       {/* Spotify-only mode: the grouped Spotify section, library matches included */}
-      {spotifyOnly && spotify.data && (
-        <SpotifyResults {...visibleSpotifyResults(spotify.data, { includeLibraryMatches: true })} canPlay={canPlay} />
+      {effectiveSpotifyOnly && spotifyData && (
+        <SpotifyResults {...visibleSpotifyResults(spotifyData, { includeLibraryMatches: true })} canPlay={canPlay} />
       )}
     </div>
   );

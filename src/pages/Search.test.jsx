@@ -5,6 +5,7 @@ import { apiService } from '../services/api';
 import { getSpotifyStatusCached } from '../player/spotify/statusCache';
 import { usePlayerStore } from '../stores/playerStore';
 import { useProfileFilterStore } from '../stores/profileFilterStore';
+import { useSpotifyVisibilityStore } from '../stores/spotifyVisibilityStore';
 
 vi.mock('../services/api', () => ({
   apiService: {
@@ -45,6 +46,8 @@ beforeEach(() => {
   getSpotifyStatusCached.mockReset();
   getSpotifyStatusCached.mockResolvedValue(null);
   useProfileFilterStore.setState({ activeProfileId: null });
+  useSpotifyVisibilityStore.setState({ show: true });
+  window.innerWidth = 1024;
 });
 
 function triggerIntersection() {
@@ -1027,4 +1030,55 @@ test('Spotify results that arrive after page 2 loaded are placed by score withou
   expect(follows(top, late)).toBe(true);
   expect(follows(late, low)).toBe(true);
   expect(follows(low, lowest)).toBe(true);
+});
+
+// ---------------------------------------------------------------------------
+// Header Spotify pill (show/hide Spotify content)
+// ---------------------------------------------------------------------------
+
+test('with the header Spotify pill off, no Spotify items or Spotify pill appear', async () => {
+  useSpotifyVisibilityStore.setState({ show: false });
+  apiService.search.mockResolvedValue(LOCAL_WITH_TRACK);
+  apiService.searchSpotify.mockResolvedValue(spotifyResponse());
+
+  renderSearch('spot');
+
+  await screen.findByText('Local Artist');
+  await act(async () => {});
+  expect(screen.queryByText('Spotify Artist')).toBeNull();
+  expect(screen.queryByText('Spotify Track')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Spotify/ })).toBeNull();
+});
+
+test('turning the header pill off while in Spotify-only mode brings local results back', async () => {
+  apiService.search.mockResolvedValue(LOCAL_WITH_TRACK);
+  apiService.searchSpotify.mockResolvedValue(spotifyResponse());
+
+  renderSearch('spot');
+
+  await screen.findByText('Spotify Artist');
+  fireEvent.click(screen.getByRole('button', { name: 'Spotify 3' }));
+  expect(screen.queryByText('Local Artist')).toBeNull();
+
+  act(() => { useSpotifyVisibilityStore.setState({ show: false }); });
+
+  expect(screen.getByText('Local Artist')).toBeInTheDocument();
+  expect(screen.queryByText('From Spotify')).toBeNull();
+  expect(screen.queryByText('Spotify Artist')).toBeNull();
+
+  act(() => { useSpotifyVisibilityStore.setState({ show: true }); });
+  expect(await screen.findByText('Spotify Artist')).toBeInTheDocument();
+});
+
+test('on a phone that cannot play Spotify, Spotify is hidden even with the pill on', async () => {
+  window.innerWidth = 390;
+  apiService.search.mockResolvedValue(LOCAL_WITH_TRACK);
+  apiService.searchSpotify.mockResolvedValue(spotifyResponse());
+
+  renderSearch('spot');
+
+  await screen.findByText('Local Artist');
+  await act(async () => {});
+  expect(screen.queryByText('Spotify Artist')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Spotify/ })).toBeNull();
 });
