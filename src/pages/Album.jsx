@@ -23,6 +23,7 @@ import { useEntityHeaderActions } from '../hooks/useEntityHeaderActions';
 import { useQueueActions } from '../hooks/useQueueActions';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useSpotifyAlbumFill } from '../player/spotify/useSpotifyAlbumFill';
+import { useShowSpotify } from '../player/spotify/useShowSpotify';
 import { mergeAlbumFill } from '../utils/mergeAlbumFill';
 import { isSpotifyTrack } from '../utils/trackSource';
 import { useSummaryRetry } from '../hooks/useSummaryRetry';
@@ -58,7 +59,8 @@ const Album = () => {
   const isMobile = useIsMobile();
   // Keyed on the library track count so Make Single refetches and the emptied
   // position can fill.
-  const fill = useSpotifyAlbumFill(albumData?.album?.id ?? null, { enabled: !isMobile, refreshKey: albumData?.tracks?.length ?? null });
+  const showSpotify = useShowSpotify();
+  const fill = useSpotifyAlbumFill(albumData?.album?.id ?? null, { enabled: !isMobile && showSpotify, refreshKey: albumData?.tracks?.length ?? null });
   const tracks = useMemo(() => mergeAlbumFill(albumData?.tracks, fill), [albumData?.tracks, fill]);
   const [showAlbumModal, setShowAlbumModal] = useState(false);
   const [showCollectionModal, setShowCollectionModal] = useState(false);

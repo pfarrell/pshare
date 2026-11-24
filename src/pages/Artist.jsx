@@ -26,6 +26,7 @@ import { useQueueActions } from '../hooks/useQueueActions';
 import SpotifyAlbumCard from '../components/SpotifyAlbumCard';
 import { SpotifyTrackRow } from '../components/SpotifyResults';
 import { useSpotifyArtistCatalog } from '../player/spotify/useSpotifyArtistAlbums';
+import { useShowSpotify } from '../player/spotify/useShowSpotify';
 import { isSpotifyTrack, toSpotifyQueueTrack } from '../utils/trackSource';
 import { mergeArtistAlbums } from '../utils/mergeArtistAlbums';
 import { useSummaryRetry } from '../hooks/useSummaryRetry';
@@ -54,9 +55,10 @@ const Artist = () => {
   const isMobile = useIsMobile();
   const [showArtistModal, setShowArtistModal] = useState(false);
   const { overflowAction: overtoneAction, modal: overtoneModal } = useOvertoneAction(artistData?.artist?.musicbrainz_id);
+  const showSpotify = useShowSpotify();
   // #72: what Spotify has for this artist (empty unless this session can play Spotify):
   // albums the library doesn't own, or, for an artist not on Spotify, the tracks they guest on.
-  const { albums: spotifyAlbums, hasOwnReleases: onSpotify, guestTracks } = useSpotifyArtistCatalog(artistData?.artist?.id ?? null);
+  const { albums: spotifyAlbums, hasOwnReleases: onSpotify, guestTracks } = useSpotifyArtistCatalog(showSpotify ? artistData?.artist?.id ?? null : null);
   const { actions: headerActions, shouldIgnore } = useEntityHeaderActions({
     kind: 'artist',
     entity: artistData?.artist ?? null,

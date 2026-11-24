@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Album from './Album';
 import { usePlayerStore } from '../stores/playerStore';
@@ -9,6 +9,7 @@ import { apiService } from '../services/api';
 // jsdom doesn't implement scrollIntoView at all.
 Element.prototype.scrollIntoView = vi.fn();
 
+import { useSpotifyVisibilityStore } from '../stores/spotifyVisibilityStore';
 vi.mock('../components/TagsSection', () => ({ default: () => null }));
 vi.mock('../components/NotesSection', () => ({ default: () => null }));
 vi.mock('../components/AddToCollectionModal', () => ({ default: () => null }));
@@ -490,6 +491,19 @@ describe('Album page — Spotify fill (#72)', () => {
     expect(titles[0]).not.toContain('Album Artist');
     expect(document.querySelectorAll('.track-spotify-marker')).toHaveLength(3);
     expect(apiService.getSpotifyAlbumFill).toHaveBeenCalledWith(10);
+  });
+
+  test('header Spotify pill off: no fill request, library tracks only', async () => {
+    useSpotifyVisibilityStore.setState({ show: false });
+    try {
+      renderAlbum();
+      await screen.findByText(/Library Ten/);
+      await act(async () => {});
+      expect(apiService.getSpotifyAlbumFill).not.toHaveBeenCalled();
+      expect(document.querySelectorAll('.track-spotify-marker')).toHaveLength(0);
+    } finally {
+      useSpotifyVisibilityStore.setState({ show: true });
+    }
   });
 
   test('Play album queues the merged list in order', async () => {

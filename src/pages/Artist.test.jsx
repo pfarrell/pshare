@@ -7,6 +7,7 @@ import { useFavoritesStore } from '../stores/favoritesStore';
 import { usePlayerStore } from '../stores/playerStore';
 import { apiService } from '../services/api';
 
+import { useSpotifyVisibilityStore } from '../stores/spotifyVisibilityStore';
 vi.mock('../components/TagsSection', () => ({ default: () => null }));
 vi.mock('../components/AddToCollectionModal', () => ({ default: () => null }));
 vi.mock('../services/api', () => ({
@@ -428,6 +429,21 @@ describe('Artist page — Spotify albums (#72)', () => {
     await screen.findByText('Fearless');
     expect(apiService.getSpotifyArtistAlbums).not.toHaveBeenCalled();
     expect(document.querySelectorAll('.spotify-album-marker')).toHaveLength(0);
+  });
+
+  test('eligible but header Spotify pill off: no Spotify request', async () => {
+    spotifyEligible.value = true;
+    useSpotifyVisibilityStore.setState({ show: false });
+    apiService.getSpotifyArtistAlbums.mockClear();
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [local(1, 'Fearless', '2008')] } });
+    try {
+      renderArtist();
+      await screen.findByText('Fearless');
+      expect(apiService.getSpotifyArtistAlbums).not.toHaveBeenCalled();
+      expect(screen.queryByText('Appears on Spotify')).toBeNull();
+    } finally {
+      useSpotifyVisibilityStore.setState({ show: true });
+    }
   });
 });
 
