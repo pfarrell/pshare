@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { mergeArtistAlbums } from './mergeArtistAlbums';
+import { mergeArtistAlbums, sortByRecentlyAdded } from './mergeArtistAlbums';
 
 const local = (id, title, release_year) => ({ id, title, release_year });
 const sp = (id, name, releaseYear) => ({ id, name, releaseYear });
@@ -34,5 +34,21 @@ describe('mergeArtistAlbums', () => {
 
   test('tolerates missing arrays', () => {
     expect(mergeArtistAlbums(undefined, null)).toEqual([]);
+  });
+});
+
+describe('sortByRecentlyAdded', () => {
+  test('local albums by added_order desc (missing last), then Spotify in incoming order; input untouched', () => {
+    const merged = mergeArtistAlbums(
+      [{ id: 1, added_order: 5 }, { id: 2, added_order: 9 }, { id: 3, added_order: null }, { id: 4 }],
+      [sp('a', 'Lover', '2019'), sp('b', 'Red', '2012')],
+    );
+    const before = ids(merged);
+    expect(ids(sortByRecentlyAdded(merged))).toEqual(['local:2', 'local:1', 'local:3', 'local:4', 'spotify:a', 'spotify:b']);
+    expect(ids(merged)).toEqual(before);
+  });
+
+  test('tolerates non-arrays', () => {
+    expect(sortByRecentlyAdded(null)).toEqual([]);
   });
 });
