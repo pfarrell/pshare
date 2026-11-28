@@ -120,6 +120,12 @@ test('titleMismatch flags unrelated titles only', () => {
   assert.equal(titleMismatch('Learn to Smile', 'Fox on the Run'), true)
 })
 
+test('titleMismatch flags a missing title', () => {
+  assert.equal(titleMismatch('', 'Ghetto Defendant'), true)
+  assert.equal(titleMismatch(null, 'Ghetto Defendant'), true)
+  assert.equal(titleMismatch('Ghetto Defendant', null), true)
+})
+
 test('reportToCsvRows quotes text and escapes embedded quotes', async () => {
   const x = await twoTracks('csv')
   const result = await runPairMerges([pair(x.remove.id, x.keep.id)], { apply: false })

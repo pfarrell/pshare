@@ -90,6 +90,9 @@ const norm = (s: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g,
 export function titleMismatch(a: string | null, b: string | null): boolean {
   const x = norm(a)
   const y = norm(b)
+  // An empty title "contains" nothing and is contained by everything — flag it,
+  // since a blank-titled duplicate is exactly the row worth a second look.
+  if (!x || !y) return true
   return !(x.includes(y) || y.includes(x))
 }
 
