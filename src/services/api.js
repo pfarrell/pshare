@@ -289,7 +289,8 @@ export const apiService = {
   downloadPlaylistImage: (id, image_url, image_name) => api.post(`/admin/playlist/${id}/image`, { image_url, image_name }),
 
   // Collections
-  getCollections: (profileId = null) => api.get(`/collections${qs({ profileId })}`),
+  getCollections: (profileId = null, { includeLargeAlbums = false } = {}) =>
+    api.get(`/collections${qs({ profileId, includeLargeAlbums: includeLargeAlbums ? 1 : null })}`),
   getCollection: (id) => api.get(`/collection/${id}`),
   createCollection: (name) => api.post('/collections', { name }),
   updateCollection: (id, data) => api.put(`/collection/${id}`, data),

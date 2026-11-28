@@ -89,3 +89,63 @@ describe('Collections page — desktop list mode', () => {
     expect(navigate).toHaveBeenCalledWith('/collection/5');
   });
 });
+
+const bigAlbum = (overrides = {}) => ({
+  kind: 'album', id: 9, name: 'Ibiza Set', title: 'Ibiza Set', image_path: null,
+  track_count: 72, artist: { id: 161, name: 'Various Artists' }, ...overrides,
+});
+
+describe('Collections page — large compilation albums', () => {
+  afterEach(() => {
+    useViewModeStore.setState({ mode: 'card' });
+  });
+
+  test('requests large albums', async () => {
+    apiService.getCollections.mockResolvedValue({ data: [] });
+    renderCollections();
+    await screen.findByText('No collections found');
+    expect(apiService.getCollections).toHaveBeenCalledWith(null, { includeLargeAlbums: true });
+  });
+
+  test('desktop grid: an album entry shows its track count and opens the album page', async () => {
+    const navigate = vi.fn();
+    useNavigate.mockReturnValue(navigate);
+    apiService.getCollections.mockResolvedValue({ data: [bigAlbum()] });
+    renderCollections();
+
+    expect(await screen.findByText('72 tracks')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Ibiza Set'));
+    expect(navigate).toHaveBeenCalledWith('/album/9');
+  });
+
+  test('list mode: an album entry opens the album page', async () => {
+    const navigate = vi.fn();
+    useNavigate.mockReturnValue(navigate);
+    useViewModeStore.setState({ mode: 'list' });
+    apiService.getCollections.mockResolvedValue({ data: [bigAlbum()] });
+    renderCollections();
+
+    fireEvent.click(await screen.findByText('Ibiza Set'));
+    expect(navigate).toHaveBeenCalledWith('/album/9');
+  });
+
+  test('collection and album with the same id both render and route correctly', async () => {
+    const navigate = vi.fn();
+    useNavigate.mockReturnValue(navigate);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    apiService.getCollections.mockResolvedValue({
+      data: [
+        { kind: 'collection', id: 9, name: 'A Coll', image_path: null, album_count: 2 },
+        bigAlbum({ name: 'B Set', title: 'B Set', track_count: 60 }),
+      ],
+    });
+    renderCollections();
+
+    fireEvent.click(await screen.findByText('A Coll'));
+    fireEvent.click(screen.getByText('B Set'));
+    expect(navigate).toHaveBeenNthCalledWith(1, '/collection/9');
+    expect(navigate).toHaveBeenNthCalledWith(2, '/album/9');
+    expect(errorSpy.mock.calls.some((args) => String(args[0]).includes('same key'))).toBe(false);
+    errorSpy.mockRestore();
+  });
+});
