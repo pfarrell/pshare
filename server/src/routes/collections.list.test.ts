@@ -94,13 +94,15 @@ test('without includeLargeAlbums the response is unchanged', async () => {
 })
 
 test('includeLargeAlbums sorts albums and collections together by name, ignoring case', async () => {
-  const coll = await createCollection('lc-b')
-  const album = await bigAlbum('LC-A', 50)
+  // Uppercase name must sort AFTER the lowercase one — a plain codepoint sort
+  // would put 'L' (76) before 'l' (108) and fail this.
+  const coll = await createCollection('lc-a')
+  const album = await bigAlbum('LC-B', 50)
   const body = await (await app().request('/?includeLargeAlbums=1')).json() as any[]
   const ai = body.findIndex((e) => e.kind === 'album' && e.id === album.id)
   const ci = body.findIndex((e) => e.kind === 'collection' && e.id === coll.id)
   assert.ok(ai >= 0 && ci >= 0)
-  assert.ok(ai < ci)
+  assert.ok(ci < ai)
 })
 
 test('includeLargeAlbums still returns albums when no collection matches the profile', async () => {
@@ -115,4 +117,19 @@ test('includeLargeAlbums still returns albums when no collection matches the pro
   assert.ok(body.some((e) => e.kind === 'album' && e.id === tagged.id))
   assert.equal(body.some((e) => e.kind === 'album' && e.id === untagged.id), false)
   assert.equal(body.some((e) => e.kind === 'collection'), false)
+})
+
+test('includeLargeAlbums tolerates a qualifying album with a null title', async () => {
+  const album = await bigAlbum('lc-nulltitle', 50)
+  await createCollection('lc-nulltitle-coll')
+  await db.updateTable('albums').set({ title: null }).where('id', '=', album.id).execute()
+  try {
+    const res = await app().request('/?includeLargeAlbums=1')
+    assert.equal(res.status, 200)
+    const body = await res.json() as any[]
+    assert.equal(body.find((e) => e.kind === 'album' && e.id === album.id)?.name, '')
+  } finally {
+    // cleanupFixtures finds albums by title prefix, so restore it.
+    await db.updateTable('albums').set({ title: album.title }).where('id', '=', album.id).execute()
+  }
 })

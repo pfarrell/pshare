@@ -68,7 +68,7 @@ async function largeCompilationAlbums(tagIds: number[] | null) {
   return rows.map((r: any) => ({
     kind: 'album' as const,
     id: r.id as number,
-    name: r.title as string,
+    name: (r.title ?? '') as string, // albums.title is nullable; the merge sort needs a string
     title: r.title as string,
     image_path: r.image_path as string | null,
     release_year: r.release_year as number | null,
