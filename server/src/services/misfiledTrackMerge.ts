@@ -52,8 +52,9 @@ export function parsePairsCsv(text: string): { pairs: TrackPair[]; problems: str
     const ok = cells.length === 2 && cells.every((c) => INT.test(c) && Number(c) > 0)
     if (ok) {
       pairs.push({ removeId: Number(cells[0]), keepId: Number(cells[1]), line })
-    } else if (!seenData) {
-      // The first non-blank line may be a header; anything else bad is a problem.
+    } else if (!seenData && !/\d/.test(raw)) {
+      // The first non-blank line may be a header — but only one with no digits,
+      // so a typo'd first data row ("9183,2O5393") is reported, not skipped.
     } else {
       problems.push(`line ${line}: expected remove_track_id,keep_track_id`)
     }

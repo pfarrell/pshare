@@ -34,6 +34,12 @@ test('parsePairsCsv reports a bad line', () => {
   assert.deepEqual(r.pairs, [{ removeId: 1, keepId: 2, line: 1 }])
 })
 
+test('parsePairsCsv reports a typo in the first row of a file with no header', () => {
+  const r = parsePairsCsv('9183,2O5393\n9200,205393\n')
+  assert.deepEqual(r.problems, ['line 1: expected remove_track_id,keep_track_id'])
+  assert.deepEqual(r.pairs, [{ removeId: 9200, keepId: 205393, line: 2 }])
+})
+
 test('validatePairs reports missing ids', async () => {
   const { remove } = await twoTracks('missing')
   const problems = await validatePairs([pair(remove.id, 2147483000)], db)
