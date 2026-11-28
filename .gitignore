@@ -40,3 +40,7 @@ docs/superpowers
 # Local DB snapshots
 server/snapshots/
 public/images
+
+# fugue worktree env templates (rendered into each worktree's env files)
+!.fugue/env/.env.local
+!.fugue/env/server/.env

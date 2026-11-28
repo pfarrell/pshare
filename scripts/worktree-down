@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Run by fugue on finish or clean, before the worktree is removed.
+set -euo pipefail
+: "${FUGUE_DB:?run this through fugue (FUGUE_DB is unset)}"
+
+# Never touch a database fugue did not name for a worktree.
+case "$FUGUE_DB" in
+  pshare_*_??????) ;;
+  *) echo "refusing to drop unexpected database name: $FUGUE_DB" >&2; exit 1 ;;
+esac
+
+DB_URL=$(grep -m1 '^BEMUSED_DB=' server/.env | cut -d= -f2-)
+ADMIN="${DB_URL%/*}/postgres"
+
+# FORCE ends open connections (finish runs this while the session is alive).
+for db in "$FUGUE_DB" "${FUGUE_DB:0:58}_copy"; do
+  psql "$ADMIN" -qc "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)"
+done
