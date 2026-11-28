@@ -5,10 +5,18 @@ import { apiService } from '../services/api';
 import Loading from '../components/Loading';
 import Retry from '../components/Retry';
 import CollectionResultCard from '../components/CollectionResultCard';
+import AlbumCard from '../components/AlbumCard';
 import CoverCollage from '../components/CoverCollage';
 import CardGrid from '../components/CardGrid';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useViewModeStore } from '../stores/viewModeStore';
+import { formatCount } from '../utils/formatters';
+
+// Entries are collections, plus (via includeLargeAlbums) big compilation
+// albums marked kind: 'album' — a collection and an album can share an id.
+const isAlbum = (item) => item.kind === 'album';
+const itemKey = (item) => `${item.kind ?? 'collection'}-${item.id}`;
+const itemPath = (item) => (isAlbum(item) ? `/album/${item.id}` : `/collection/${item.id}`);
 
 export default function Collections() {
   const navigate = useNavigate();
@@ -26,7 +34,7 @@ export default function Collections() {
     try {
       setLoading(true);
       setError(null);
-      const response = await apiService.getCollections();
+      const response = await apiService.getCollections(null, { includeLargeAlbums: true });
       setCollections(response.data);
     } catch (err) {
       setError(err.message);
@@ -47,9 +55,17 @@ export default function Collections() {
       ) : (isMobile || viewMode === 'list') ? (
         <div className="artist-grid">
           <CardGrid>
-            {collections.map((collection) => (
+            {collections.map((collection) => isAlbum(collection) ? (
+              <AlbumCard
+                key={itemKey(collection)}
+                album={collection}
+                artist={collection.artist}
+                imageUrl={apiService.getImageUrl(collection.image_path, 'album_small')}
+                onClick={() => navigate(itemPath(collection))}
+              />
+            ) : (
               <CollectionResultCard
-                key={collection.id}
+                key={itemKey(collection)}
                 collection={collection}
                 imageUrl={apiService.getImageUrl(collection.image_path, 'album_small')}
                 previewAlbums={collection.preview_albums}
@@ -66,8 +82,8 @@ export default function Collections() {
         }}>
           {collections.map((collection) => (
             <div
-              key={collection.id}
-              onClick={() => navigate(`/collection/${collection.id}`)}
+              key={itemKey(collection)}
+              onClick={() => navigate(itemPath(collection))}
               style={{
                 cursor: 'pointer',
                 backgroundColor: 'var(--color-bg-surface)',
@@ -88,9 +104,9 @@ export default function Collections() {
                 <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
                   <CoverCollage
                     imagePath={collection.image_path}
-                    items={collection.preview_albums}
+                    items={isAlbum(collection) ? [] : collection.preview_albums}
                     alt={collection.name}
-                    placeholderGlyph="▣"
+                    placeholderGlyph={isAlbum(collection) ? '♫' : '▣'}
                     imageContext="album_small"
                   />
                 </div>
@@ -111,6 +127,11 @@ export default function Collections() {
                 }}>
                   {collection.name}
                 </h3>
+                {isAlbum(collection) && (
+                  <p style={{ fontSize: '0.7rem', color: 'var(--color-text-faint)', margin: '0.125rem 0 0 0' }}>
+                    {formatCount(collection.track_count, 'track')}
+                  </p>
+                )}
               </div>
             </div>
           ))}

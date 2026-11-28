@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { sql } from 'kysely'
-import { db } from '../db/database.js'
+import { db, pool } from '../db/database.js'
 import type { Variables } from '../types.js'
 import { notesService } from '../services/notesService.js'
 import { getRecallItem, decryptRecallToken, stripBacklink } from '../services/recallService.js'
@@ -8,7 +8,7 @@ import { getCollectionSummary } from '../services/wikipedia.js'
 import { streamBase } from '../db/streamUrl.js'
 import { lastActivityByIds } from '../services/listActivityService.js'
 import { recentCollectionsService } from '../services/recentCollectionsService.js'
-import { matchingCollectionIds, resolveProfileTagIds } from '../services/profileFilter.js'
+import { albumTagMatchSql, matchingCollectionIds, resolveProfileTagIds } from '../services/profileFilter.js'
 import { requireAuth } from '../middleware/auth.js'
 import { loadOwned } from '../utils/http.js'
 import { createImageDownloadRoutes } from './imageDownloadRoutes.js'
@@ -26,18 +26,65 @@ function buildAlbum(a: any) {
   }
 }
 
-// GET /collections?profileId=N — with a profile, only collections matching it
-// (see profileFilter.ts). An unrecognized profileId means "no match", never
-// an error.
+// GET /collections?profileId=N[&includeLargeAlbums=1] — with a profile, only
+// collections matching it (see profileFilter.ts). An unrecognized profileId
+// means "no match", never an error. includeLargeAlbums (only the browser
+// Collections page passes it) also lists big compilation albums — sets and
+// playlists stored as one album — as `kind: 'album'` entries, merged by name.
 collections.get('/', async (c) => {
   const tagIds = await resolveProfileTagIds(c.req.query('profileId'))
+  const list = await listCollections(tagIds)
+  if (c.req.query('includeLargeAlbums') !== '1') return c.json(list)
+
+  const albums = await largeCompilationAlbums(tagIds)
+  const merged = [...list.map((r) => ({ kind: 'collection' as const, ...r })), ...albums]
+  merged.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+  return c.json(merged)
+})
+
+// A compilation album with at least this many approved tracks (i.e. more
+// than 49) counts as a collection on the Collections page.
+const LARGE_ALBUM_MIN_TRACKS = 50
+
+async function largeCompilationAlbums(tagIds: number[] | null) {
+  const params: unknown[] = [LARGE_ALBUM_MIN_TRACKS]
+  let tagClause = ''
+  if (tagIds) {
+    params.push(tagIds)
+    tagClause = `AND ${albumTagMatchSql('al', '$2')}`
+  }
+  const { rows } = await pool.query(
+    `SELECT al.id, al.title, al.image_path, al.release_year,
+            ar.id AS artist_id, ar.name AS artist_name,
+            COUNT(t.id)::int AS track_count
+       FROM albums al
+       INNER JOIN artists ar ON ar.id = al.artist_id
+       INNER JOIN tracks t ON t.album_id = al.id AND t.approved = true
+      WHERE al.is_compilation = true ${tagClause}
+      GROUP BY al.id, ar.id
+     HAVING COUNT(t.id) >= $1`,
+    params,
+  )
+  return rows.map((r: any) => ({
+    kind: 'album' as const,
+    id: r.id as number,
+    name: (r.title ?? '') as string, // albums.title is nullable; the merge sort needs a string
+    title: r.title as string,
+    image_path: r.image_path as string | null,
+    release_year: r.release_year as number | null,
+    track_count: r.track_count as number,
+    artist: { id: r.artist_id as number, name: r.artist_name as string },
+  }))
+}
+
+async function listCollections(tagIds: number[] | null) {
   const matchingIds = tagIds ? await matchingCollectionIds(tagIds) : null
-  if (matchingIds && matchingIds.length === 0) return c.json([])
+  if (matchingIds && matchingIds.length === 0) return []
 
   let query = db.selectFrom('collections').selectAll().orderBy('name', 'asc')
   if (matchingIds) query = query.where('id', 'in', matchingIds)
   const rows = await query.execute()
-  if (rows.length === 0) return c.json([])
+  if (rows.length === 0) return []
 
   const collectionIds = rows.map((r) => r.id)
   const albumRows = await db
@@ -67,13 +114,13 @@ collections.get('/', async (c) => {
   const countById = new Map(counts.map((r) => [r.collection_id, Number(r.n)]))
   const activity = await lastActivityByIds('collection', rows)
 
-  return c.json(rows.map((r) => ({
+  return rows.map((r) => ({
     ...r,
     preview_albums: previewsByCollection.get(r.id) ?? [],
     album_count: countById.get(r.id) ?? 0,
     last_activity: activity.get(r.id) ?? null,
-  })))
-})
+  }))
+}
 
 // GET /collections/recent?size=N - gated, powers Jukebox Mode's Recent drawer
 // (recently played collections, most recent first). Must stay above /:id.
