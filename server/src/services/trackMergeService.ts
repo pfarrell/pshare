@@ -5,7 +5,9 @@ import { deletableMediaFileIds, reassignFactoids } from './entityDeleteService.j
 // Folds `loserId` into `targetId` and deletes the loser. Run inside
 // db.transaction(). Same shape as mergeArtistInto/mergeAlbumInto: dedupe
 // against every unique constraint before redirecting, transfer everything
-// that would otherwise dangle or be cascade-deleted, delete the loser last.
+// that would otherwise dangle or be cascade-deleted (playlist entries, favorites,
+// notes, tags, credits, factoids, play logs, jukebox requests, upload history),
+// delete the loser last.
 export async function mergeTrackInto(targetId: number, loserId: number, trx: Kysely<Database>): Promise<void> {
   // Captured before the loser row is deleted below — a tier-2 (title-matched,
   // different file) merge can leave the loser's media_files row referenced by
@@ -59,6 +61,22 @@ export async function mergeTrackInto(targetId: number, loserId: number, trx: Kys
     ]))
     .execute()
   await trx.updateTable('track_artists').set({ track_id: targetId }).where('track_id', '=', loserId).execute()
+
+  // logs: no FK on track_id, so the loser's plays would dangle (and drop out of
+  // play counts and Top) — move them, with the target's album and artist so
+  // per-album and per-artist history follows the track too.
+  const target = await trx.selectFrom('tracks').select(['album_id', 'artist_id']).where('id', '=', targetId).executeTakeFirst()
+  await trx
+    .updateTable('logs')
+    .set({ track_id: targetId, album_id: target?.album_id ?? null, artist_id: target?.artist_id ?? null })
+    .where('track_id', '=', loserId)
+    .execute()
+
+  // jukebox_queue_submissions / upload_queue: both ON DELETE CASCADE, so
+  // deleting the loser would silently drop a guest's queued request and the
+  // upload's history row — redirect them instead.
+  await trx.updateTable('jukebox_queue_submissions').set({ track_id: targetId }).where('track_id', '=', loserId).execute()
+  await trx.updateTable('upload_queue').set({ track_id: targetId }).where('track_id', '=', loserId).execute()
 
   // factoids (kind='track'): polymorphic, no FK, so nothing cascades — redirect
   // them (dropping any the target already says) before the loser row goes.

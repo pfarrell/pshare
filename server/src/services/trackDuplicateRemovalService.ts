@@ -5,7 +5,8 @@ import { CanonicalFileError } from './trackCanonicalFileService.js'
 
 // DESTRUCTIVE counterpart to setCanonicalMediaFile: deletes every track in
 // `removeTrackIds`, keeping `keepTrackId`. Each removed track's playlist entries,
-// favorites, notes, tags, credits and factoids are carried over to the kept track
+// favorites, notes, tags, credits, factoids, play logs, jukebox requests and upload
+// history are carried over to the kept track
 // by mergeTrackInto first. Run inside db.transaction() so a failure removes nothing.
 export async function removeDuplicateTracks(
   keepTrackId: number,
