@@ -43,7 +43,8 @@ collections.get('/', async (c) => {
 })
 
 // A compilation album with at least this many approved tracks (i.e. more
-// than 49) counts as a collection on the Collections page.
+// than 49) counts as a collection on the Collections page, unless it is
+// already in some collection.
 const LARGE_ALBUM_MIN_TRACKS = 50
 
 async function largeCompilationAlbums(tagIds: number[] | null) {
@@ -61,6 +62,8 @@ async function largeCompilationAlbums(tagIds: number[] | null) {
        INNER JOIN artists ar ON ar.id = al.artist_id
        INNER JOIN tracks t ON t.album_id = al.id AND t.approved = true
       WHERE al.is_compilation = true ${tagClause}
+        -- already reachable through a collection: listing it again is noise
+        AND NOT EXISTS (SELECT 1 FROM collection_albums ca WHERE ca.album_id = al.id)
       GROUP BY al.id, ar.id
      HAVING COUNT(t.id) >= $1`,
     params,

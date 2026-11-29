@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Run by fugue from the worktree, after server/.env and .env.local are
+# rendered and before the tmux session starts. Must be safe to rerun.
+set -euo pipefail
+: "${FUGUE_DB:?run this through fugue (FUGUE_DB is unset)}"
+
+env_get() { grep -m1 "^$1=" server/.env | cut -d= -f2-; }
+DB_URL=$(env_get BEMUSED_DB)
+SERVER=${DB_URL%/*}
+ADMIN="$SERVER/postgres"
+SOURCE_DB=bemused_dev
+
+exists() { psql "$ADMIN" -qtAc "SELECT 1 FROM pg_database WHERE datname = '$1'" | grep -q 1; }
+
+if exists "$FUGUE_DB"; then
+  echo "slot $FUGUE_SLOT: using existing database $FUGUE_DB"
+else
+  # A copy of bemused_dev, so the worktree has the real dev library. pg_dump
+  # works while bemused_dev is in use (createdb -T would not). Built under a
+  # temporary name and renamed at the end, so an interrupted copy is never
+  # mistaken for a finished one on the next run.
+  TMP="${FUGUE_DB:0:58}_copy"
+  echo "slot $FUGUE_SLOT: copying $SOURCE_DB into $FUGUE_DB"
+  psql "$ADMIN" -qc "DROP DATABASE IF EXISTS \"$TMP\""
+  psql "$ADMIN" -qc "CREATE DATABASE \"$TMP\""
+  pg_dump --no-owner --no-privileges "$SERVER/$SOURCE_DB" \
+    | psql -q -v ON_ERROR_STOP=1 "$SERVER/$TMP" >/dev/null
+  psql "$ADMIN" -qc "ALTER DATABASE \"$TMP\" RENAME TO \"$FUGUE_DB\""
+fi
+
+# The server's dependencies are not linked into worktrees; share the main
+# checkout's until this branch changes them (then run npm install here).
+if [ ! -e server/node_modules ] && [ -d "$FUGUE_MAIN/server/node_modules" ]; then
+  ln -s "$FUGUE_MAIN/server/node_modules" server/node_modules
+fi
+
+# Applies only migrations this branch adds; schema_migrations came with the copy.
+(cd server && BEMUSED_DB="$SERVER/$FUGUE_DB" node scripts/run-migrations.js)
+
+WEB=$(grep -m1 '^PSHARE_WEB_PORT=' .env.local | cut -d= -f2-)
+echo "ready: API on :$(env_get PORT) (cd server && npm run dev), web on http://localhost:$WEB (npm run dev)"
