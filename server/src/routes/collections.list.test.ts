@@ -133,3 +133,15 @@ test('includeLargeAlbums tolerates a qualifying album with a null title', async 
     await db.updateTable('albums').set({ title: album.title }).where('id', '=', album.id).execute()
   }
 })
+
+test('includeLargeAlbums omits compilations that already belong to a collection', async () => {
+  const member = await bigAlbum('lc-member', 50)
+  const loose = await bigAlbum('lc-loose', 50)
+  const coll = await createCollection('lc-member-coll')
+  await addAlbumToCollection(coll.id, member.id)
+
+  const body = await (await app().request('/?includeLargeAlbums=1')).json() as any[]
+  assert.equal(body.some((e) => e.kind === 'album' && e.id === member.id), false)
+  assert.ok(body.some((e) => e.kind === 'album' && e.id === loose.id))
+  assert.ok(body.some((e) => e.kind === 'collection' && e.id === coll.id))
+})

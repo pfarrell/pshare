@@ -8,8 +8,10 @@ import CollectionResultCard from '../components/CollectionResultCard';
 import AlbumCard from '../components/AlbumCard';
 import CoverCollage from '../components/CoverCollage';
 import CardGrid from '../components/CardGrid';
+import CollectionsKindFilter from '../components/CollectionsKindFilter';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useViewModeStore } from '../stores/viewModeStore';
+import { useCollectionsFilterStore } from '../stores/collectionsFilterStore';
 import { formatCount } from '../utils/formatters';
 
 // Entries are collections, plus (via includeLargeAlbums) big compilation
@@ -22,7 +24,8 @@ export default function Collections() {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const viewMode = useViewModeStore((s) => s.mode);
-  const [collections, setCollections] = useState([]);
+  const filter = useCollectionsFilterStore((s) => s.filter);
+  const [allItems, setAllItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -35,7 +38,7 @@ export default function Collections() {
       setLoading(true);
       setError(null);
       const response = await apiService.getCollections(null, { includeLargeAlbums: true });
-      setCollections(response.data);
+      setAllItems(response.data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -46,8 +49,20 @@ export default function Collections() {
   if (loading) return <Loading />;
   if (error) return <Retry message={error} onRetry={loadCollections} />;
 
+  // The filter only means something when albums are mixed in; without any,
+  // a remembered 'albums' choice must not hide every collection.
+  const hasAlbums = allItems.some(isAlbum);
+  const collections = !hasAlbums || filter === 'all'
+    ? allItems
+    : allItems.filter((item) => isAlbum(item) === (filter === 'albums'));
+
   return (
     <div style={{ padding: '2rem', paddingBottom: '8rem', maxWidth: '1400px', margin: '0 auto' }}>
+      {hasAlbums && (
+        <div style={{ marginBottom: '1rem' }}>
+          <CollectionsKindFilter />
+        </div>
+      )}
       {collections.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-muted)' }}>
           <p style={{ fontSize: '1.125rem' }}>No collections found</p>

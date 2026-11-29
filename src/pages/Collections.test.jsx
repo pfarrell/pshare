@@ -3,6 +3,7 @@ import { MemoryRouter, useNavigate } from 'react-router-dom';
 import Collections from './Collections';
 import { apiService } from '../services/api';
 import { useViewModeStore } from '../stores/viewModeStore';
+import { useCollectionsFilterStore } from '../stores/collectionsFilterStore';
 
 vi.mock('../services/api', () => ({
   apiService: {
@@ -26,6 +27,8 @@ const renderCollections = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   useNavigate.mockReturnValue(vi.fn());
+  localStorage.clear();
+  useCollectionsFilterStore.setState({ filter: 'all' });
 });
 
 describe('Collections page — desktop grid', () => {
@@ -147,5 +150,52 @@ describe('Collections page — large compilation albums', () => {
     expect(navigate).toHaveBeenNthCalledWith(2, '/album/9');
     expect(errorSpy.mock.calls.some((args) => String(args[0]).includes('same key'))).toBe(false);
     errorSpy.mockRestore();
+  });
+});
+
+describe('Collections page — kind filter', () => {
+  const mixed = [
+    { kind: 'collection', id: 1, name: 'A Coll', image_path: null, album_count: 2 },
+    bigAlbum({ name: 'B Set', title: 'B Set' }),
+  ];
+
+  test('Collections shows only collections, Albums only albums, All both', async () => {
+    apiService.getCollections.mockResolvedValue({ data: mixed });
+    renderCollections();
+    await screen.findByText('A Coll');
+    expect(screen.getByText('B Set')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collections' }));
+    expect(screen.getByText('A Coll')).toBeInTheDocument();
+    expect(screen.queryByText('B Set')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Albums' }));
+    expect(screen.queryByText('A Coll')).not.toBeInTheDocument();
+    expect(screen.getByText('B Set')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(screen.getByText('A Coll')).toBeInTheDocument();
+    expect(screen.getByText('B Set')).toBeInTheDocument();
+  });
+
+  test('the choice is remembered across visits', async () => {
+    apiService.getCollections.mockResolvedValue({ data: mixed });
+    renderCollections();
+    fireEvent.click(await screen.findByRole('button', { name: 'Collections' }));
+    expect(localStorage.getItem('collections-filter')).toBe('collections');
+  });
+
+  test('no filter control when there are no album entries', async () => {
+    apiService.getCollections.mockResolvedValue({ data: [mixed[0]] });
+    renderCollections();
+    await screen.findByText('A Coll');
+    expect(screen.queryByRole('group', { name: 'Filter collections' })).not.toBeInTheDocument();
+  });
+
+  test('a persisted filter is ignored when there are no album entries', async () => {
+    useCollectionsFilterStore.setState({ filter: 'albums' });
+    apiService.getCollections.mockResolvedValue({ data: [mixed[0]] });
+    renderCollections();
+    expect(await screen.findByText('A Coll')).toBeInTheDocument();
   });
 });

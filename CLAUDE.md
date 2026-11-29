@@ -144,7 +144,7 @@ Images are served externally: `https://patf.net/images/` in production, `/images
 - `streams` (`/stream`) — audio file streaming
 - `logs` (`/log`) — playback event logging; admin log viewer
 - `playlists` (`/playlist`, `/playlists`, `/top`, `/newborns`, `/surprise`) — playlist CRUD and auto-generated views
-- `collections` (`/collection`, `/collections`) — collection CRUD. `GET /collections?includeLargeAlbums=1` also lists compilation albums with more than 49 approved tracks (sets/playlists stored as one album) as `kind: 'album'` entries merged by name; only the browser Collections page passes it (not the jukebox or the add-to-collection picker), and those cards open `/album/:id`
+- `collections` (`/collection`, `/collections`) — collection CRUD. `GET /collections?includeLargeAlbums=1` also lists compilation albums with more than 49 approved tracks (sets/playlists stored as one album) that aren't already in any collection, as `kind: 'album'` entries merged by name (the page's All / Collections / Albums toggle, `collectionsFilterStore`, persisted as `collections-filter`, filters them client-side); only the browser Collections page passes it (not the jukebox or the add-to-collection picker), and those cards open `/album/:id`
 - `tags` (`/tags`) — tag CRUD; `/tags/:name/content` for tag browse
 - `admin` (`/admin`) — artist/album/track admin ops, image download, artist relations, stub merging (protected by `requireAdmin`)
 - `upload` (`/admin/upload`) — multipart file upload (2GB body limit); inserts to `upload_queue` and returns immediately; processing deferred to worker
