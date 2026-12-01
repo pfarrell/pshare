@@ -174,3 +174,21 @@ test('#72: an artist with no local albums but Spotify ones shows the Spotify alb
   expect(await screen.findByText('Lover')).toBeInTheDocument();
   expect(screen.queryByText('No albums found')).toBeNull();
 });
+
+test('opening an alias loads the main artist', async () => {
+  const main = { id: 9, name: 'Main Artist' };
+  apiService.getArtist
+    .mockResolvedValueOnce({ data: { artist: { id: 5, name: 'Alias Name' }, alias_of: { id: 9, name: 'Main Artist' }, albums: [] } })
+    .mockResolvedValueOnce({ data: { artist: main, alias_of: null, albums: [{ id: 3, title: 'Career Album', image_path: 'c.jpg' }] } });
+  apiService.getRandomScopeTracks.mockResolvedValue({ data: { tracks: [] } });
+  renderView();
+
+  expect(await screen.findByText('Career Album')).toBeInTheDocument();
+  expect(apiService.getArtist).toHaveBeenNthCalledWith(2, 9, { summary: false });
+  expect(screen.getByRole('heading', { name: 'Main Artist' })).toBeInTheDocument();
+
+  const [source, options] = useQueueActions.mock.calls.at(-1);
+  expect(options.queueSource).toEqual({ type: 'artist', id: 9 });
+  await source();
+  expect(apiService.getRandomScopeTracks).toHaveBeenCalledWith('artist', 9);
+});
