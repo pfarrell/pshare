@@ -11,6 +11,7 @@ interface ArtistTable {
   musicbrainz_id: string | null
   mbid_confidence: number | null
   mbid_status: string | null
+  alias_of_artist_id: number | null
   created_at: ColumnType<Date, string | undefined, never>
   updated_at: ColumnType<Date, string | undefined, string | Date>
 }
