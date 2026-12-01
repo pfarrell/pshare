@@ -572,6 +572,27 @@ describe('AlbumCard — Go to Artist menu item', () => {
   });
 });
 
+describe('AlbumCard — Edit menu item', () => {
+  afterEach(() => useAuthStore.setState({ isAuthenticated: false, isAdmin: false }));
+
+  test('is absent for a logged-in non-admin', () => {
+    useAuthStore.setState({ isAuthenticated: true, isAdmin: false });
+    render(<AlbumCard album={album} artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" />);
+    fireEvent.contextMenu(screen.getByText('Test Album').closest('.artist-card'));
+    expect(screen.queryByText('✎ Edit')).not.toBeInTheDocument();
+  });
+
+  test('navigates an admin to the album\'s admin page', () => {
+    const navigate = vi.fn();
+    useNavigate.mockReturnValue(navigate);
+    useAuthStore.setState({ isAuthenticated: true, isAdmin: true });
+    render(<AlbumCard album={album} artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" />);
+    fireEvent.contextMenu(screen.getByText('Test Album').closest('.artist-card'));
+    fireEvent.click(screen.getByText('✎ Edit'));
+    expect(navigate).toHaveBeenCalledWith('/admin/album/7');
+  });
+});
+
 test('creditAs renders "as X" in place of the artist name', () => {
   render(
     <AlbumCard

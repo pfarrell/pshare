@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { useNavigate } from 'react-router-dom';
 import ArtistCard from './ArtistCard';
 import { useAuthStore } from '../stores/authStore';
 import { useFavoritesStore } from '../stores/favoritesStore';
@@ -11,6 +12,15 @@ vi.mock('../services/api', () => ({
     getRandomScopeTracks: vi.fn(),
   },
 }));
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, useNavigate: vi.fn() };
+});
+
+beforeEach(() => {
+  useNavigate.mockReturnValue(vi.fn());
+});
 
 const artist = { id: 1, name: 'Test Artist', image_path: 'x.jpg' };
 
@@ -110,6 +120,27 @@ describe('ArtistCard — Favorite menu item', () => {
     render(<ArtistCard artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" />);
     fireEvent.contextMenu(screen.getByText('Test Artist').closest('.artist-card'));
     expect(screen.getByText('★ Remove from Favorites')).toBeInTheDocument();
+  });
+});
+
+describe('ArtistCard — Edit menu item', () => {
+  afterEach(() => useAuthStore.setState({ isAuthenticated: false, isAdmin: false }));
+
+  test('is absent for a logged-in non-admin', () => {
+    useAuthStore.setState({ isAuthenticated: true, isAdmin: false });
+    render(<ArtistCard artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" />);
+    fireEvent.contextMenu(screen.getByText('Test Artist').closest('.artist-card'));
+    expect(screen.queryByText('✎ Edit')).not.toBeInTheDocument();
+  });
+
+  test('navigates an admin to the artist\'s admin page', () => {
+    const navigate = vi.fn();
+    useNavigate.mockReturnValue(navigate);
+    useAuthStore.setState({ isAuthenticated: true, isAdmin: true });
+    render(<ArtistCard artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" />);
+    fireEvent.contextMenu(screen.getByText('Test Artist').closest('.artist-card'));
+    fireEvent.click(screen.getByText('✎ Edit'));
+    expect(navigate).toHaveBeenCalledWith('/admin/artist/1');
   });
 });
 

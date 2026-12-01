@@ -13,7 +13,7 @@ import { formatCount, getAlbumYear } from '../utils/formatters';
 const AlbumCard = ({ album, artist, onClick, imageUrl, hideArtist = false, creditAs }) => {
   const [showCollectionModal, setShowCollectionModal] = useState(false);
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, isAdmin } = useAuthStore();
   const favorite = useFavoriteToggle('album', album, { track_count: album.track_count, artist });
   const onThisArtist = useIsCurrentPage(artist?.id ? `/artist/${artist.id}` : null);
   const showGoToArtist = Boolean(artist?.id && !onThisArtist);
@@ -74,6 +74,7 @@ const AlbumCard = ({ album, artist, onClick, imageUrl, hideArtist = false, credi
           </>
         )}
         actions={[
+          isAdmin && { key: 'edit', icon: '✎', label: 'Edit', onClick: () => navigate(`/admin/album/${album.id}`) },
           { key: 'play-next', icon: '⏭', label: 'Play Next', onClick: queue.playNext },
           { key: 'add-queue', icon: '➕', label: 'Add to Queue', onClick: queue.addToQueue },
           showGoToArtist && { key: 'artist', icon: '🎤', label: 'Go to Artist', onClick: () => navigate(`/artist/${artist.id}`) },
