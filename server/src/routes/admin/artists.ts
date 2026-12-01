@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { db, pool } from '../../db/database.js'
 import { sql } from 'kysely'
-import { mergeArtistInto } from '../../services/artistMergeService.js'
+import { mergeArtistInto, AliasMergeError } from '../../services/artistMergeService.js'
 import { lookupArtistMBID } from '../../services/musicbrainz.js'
 import { fetchArtistImageFromFanart } from '../../services/fanart.js'
 import { fetchSimilarArtists } from '../../services/lastfmSimilar.js'
@@ -285,6 +285,7 @@ router.post('/artist/:id/merge', async (c) => {
 
     return c.json({ success: true, merged: loserIds.length })
   } catch (error) {
+    if (error instanceof AliasMergeError) return c.json({ error: error.message }, 400)
     console.error('Error merging artists:', error)
     return c.json({ error: 'Failed to merge artists' }, 500)
   }

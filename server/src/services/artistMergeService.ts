@@ -5,7 +5,24 @@ import { reassignExternalLinks, reassignFactoids } from './entityDeleteService.j
 // Folds `loserId` into `targetId` and deletes the loser. Run inside
 // db.transaction(): albums.artist_id / tracks.artist_id have no FK, so a
 // half-finished merge would silently orphan rows.
+export class AliasMergeError extends Error {}
+
 export async function mergeArtistInto(targetId: number, loserId: number, trx: Kysely<Database>): Promise<void> {
+  // Aliases are one level deep. Refuse before changing anything if the merge
+  // would leave an alias (the target) owning aliases (the loser's).
+  const target = await trx.selectFrom('artists').select(['name', 'alias_of_artist_id']).where('id', '=', targetId).executeTakeFirst()
+  if (target?.alias_of_artist_id != null && target.alias_of_artist_id !== loserId) {
+    const loserAliases = await trx.selectFrom('artists').select('id').where('alias_of_artist_id', '=', loserId).limit(1).executeTakeFirst()
+    if (loserAliases) {
+      const loser = await trx.selectFrom('artists').select('name').where('id', '=', loserId).executeTakeFirst()
+      throw new AliasMergeError(`Can't merge: ${target.name} is an alias and ${loser?.name ?? loserId} has aliases`)
+    }
+  }
+  if (target?.alias_of_artist_id === loserId) {
+    await trx.updateTable('artists').set({ alias_of_artist_id: null }).where('id', '=', targetId).execute()
+  }
+  await trx.updateTable('artists').set({ alias_of_artist_id: targetId }).where('alias_of_artist_id', '=', loserId).where('id', '<>', targetId).execute()
+
   // Relations pointing AT the loser: drop ones the target already has, and
   // any that would become target→target.
   await trx.deleteFrom('artist_relations').where((eb) =>
