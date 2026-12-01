@@ -123,3 +123,98 @@ test('POST /artists/:id/tracks/random draws from own and collaborator albums onl
   assert.deepEqual([...ids].sort((a, b) => a - b), [t1.id, t2.id].sort((a, b) => a - b))
   assert.equal(ids.includes(t3.id), false)
 })
+
+// --- aliases -------------------------------------------------------------
+
+async function aliasFixture(label: string) {
+  const main = await createArtist(`${label}-main`)
+  const aliasA = await createArtist(`${label}-aliasA`)
+  const aliasB = await createArtist(`${label}-aliasB`)
+  await db.updateTable('artists').set({ alias_of_artist_id: main.id }).where('id', 'in', [aliasA.id, aliasB.id]).execute()
+  const mainAlbum = await createAlbum(`${label}-main-album`, main.id)
+  const albumA = await createAlbum(`${label}-a-album`, aliasA.id)
+  const albumB = await createAlbum(`${label}-b-album`, aliasB.id)
+  await createTrack(`${label}-main-t`, mainAlbum.id, main.id)
+  await createTrack(`${label}-a-t`, albumA.id, aliasA.id)
+  await createTrack(`${label}-b-t`, albumB.id, aliasB.id)
+  return { main, aliasA, aliasB, mainAlbum, albumA, albumB }
+}
+
+const getArtist = async (id: number) => (await appWithUser().request(`/artists/${id}`)).json() as Promise<any>
+
+test('GET main: albums include alias albums, each with artist.id = its alias', async () => {
+  const f = await aliasFixture('al1')
+  const body = await getArtist(f.main.id)
+  const byId = new Map<number, any>(body.albums.map((a: any) => [a.id, a]))
+  assert.equal(byId.get(f.mainAlbum.id).artist.id, f.main.id)
+  assert.equal(byId.get(f.albumA.id).artist.id, f.aliasA.id)
+  assert.equal(byId.get(f.albumB.id).artist.id, f.aliasB.id)
+  assert.deepEqual(body.aliases, [
+    { id: f.aliasA.id, name: f.aliasA.name },
+    { id: f.aliasB.id, name: f.aliasB.name },
+  ])
+  assert.equal(body.alias_of, null)
+})
+
+test('GET main: singles include an alias\'s _Singles tracks', async () => {
+  const f = await aliasFixture('al2')
+  const sa = await db.insertInto('albums').values({ title: '_Singles', artist_id: f.aliasA.id }).returningAll().executeTakeFirstOrThrow()
+  try {
+    const t = await createTrack('al2-single', sa.id, f.aliasA.id)
+    const body = await getArtist(f.main.id)
+    assert.ok(body.singles.some((s: any) => s.id === t.id))
+  } finally {
+    await db.deleteFrom('tracks').where('album_id', '=', sa.id).execute()
+    await db.deleteFrom('albums').where('id', '=', sa.id).execute()
+  }
+})
+
+test('GET alias: alias_of is the main, albums are the alias\'s own only', async () => {
+  const f = await aliasFixture('al3')
+  const body = await getArtist(f.aliasA.id)
+  assert.deepEqual(body.alias_of, { id: f.main.id, name: f.main.name })
+  assert.deepEqual(body.aliases, [])
+  assert.deepEqual(body.albums.map((a: any) => a.id), [f.albumA.id])
+})
+
+test('GET main: an alias\'s member relation yields a group_albums section', async () => {
+  const f = await aliasFixture('al4')
+  const group = await createArtist('al4-group')
+  const groupAlbum = await createAlbum('al4-group-album', group.id)
+  await createTrack('al4-group-t', groupAlbum.id, group.id)
+  await db.insertInto('artist_relations')
+    .values({ artist_id: group.id, related_artist_id: f.aliasA.id, kind: 'member' } as any).execute()
+  const body = await getArtist(f.main.id)
+  const section = body.group_albums.find((g: any) => g.group.id === group.id)
+  assert.ok(section)
+  assert.ok(section.albums.some((a: any) => a.id === groupAlbum.id))
+})
+
+test('GET main: album credited to main and featuring an alias appears in albums, not appears_on', async () => {
+  const f = await aliasFixture('al5')
+  await db.insertInto('artist_albums').values({ artist_id: f.aliasA.id, album_id: f.mainAlbum.id, role: 'featured' }).execute()
+  await createTrack('al5-feat', f.mainAlbum.id, f.aliasA.id)
+  const body = await getArtist(f.main.id)
+  assert.ok(body.albums.some((a: any) => a.id === f.mainAlbum.id))
+  assert.equal(body.appears_on.some((a: any) => a.id === f.mainAlbum.id), false)
+})
+
+test('GET main: a third-party album featuring both aliases appears once in appears_on', async () => {
+  const f = await aliasFixture('al6')
+  const other = await createArtist('al6-other')
+  const third = await createAlbum('al6-third', other.id)
+  await createTrack('al6-third-t', third.id, other.id)
+  await db.insertInto('artist_albums').values([
+    { artist_id: f.aliasA.id, album_id: third.id, role: 'featured' },
+    { artist_id: f.aliasB.id, album_id: third.id, role: 'featured' },
+  ]).execute()
+  const body = await getArtist(f.main.id)
+  assert.equal(body.appears_on.filter((a: any) => a.id === third.id).length, 1)
+})
+
+test('GET artist with no aliases: alias_of null, aliases []', async () => {
+  const solo = await createArtist('al7-solo')
+  const body = await getArtist(solo.id)
+  assert.equal(body.alias_of, null)
+  assert.deepEqual(body.aliases, [])
+})

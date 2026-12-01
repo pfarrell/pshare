@@ -7,6 +7,7 @@ import { countsService } from '../services/countsService.js'
 import { resolveProfileTagIds } from '../services/profileFilter.js'
 import { requireAuth } from '../middleware/auth.js'
 import type { Variables } from '../types.js'
+import { aliasesOf, aliasOf } from '../services/artistAliases.js'
 
 // Minimum similarity score to include in similar_artists response (0–1 scale).
 // Adjust this constant to tune how many similar artists appear on artist pages.
@@ -25,7 +26,11 @@ const artists = new Hono<{ Variables: Variables }>()
 // credits) rather than written as `artist_id = X OR EXISTS (...)` with a join
 // to tracks: that OR kept Postgres from starting at this artist's albums, and
 // on prod it walked all ~143k tracks to find 2 albums (~340ms per page).
-async function fetchArtistDiscography(c: any, id: number, name: string, imagePath: string | null) {
+//
+// `ids` is the artist plus, for a main artist, all of its aliases: the whole
+// career shows on the main page. Member groups pass just [group.id].
+async function fetchArtistDiscography(c: any, ids: number[], name: string, imagePath: string | null) {
+  const id = ids[0]
   const albumRows = await sql<{
     id: number
     title: string
@@ -48,9 +53,9 @@ async function fetchArtistDiscography(c: any, id: number, name: string, imagePat
     FROM albums
     INNER JOIN artists pa ON pa.id = albums.artist_id
     WHERE albums.id IN (
-            SELECT id FROM albums WHERE artist_id = ${id}
+            SELECT id FROM albums WHERE artist_id IN (${sql.join(ids)})
             UNION
-            SELECT album_id FROM artist_albums WHERE artist_id = ${id} AND role = 'collaborator'
+            SELECT album_id FROM artist_albums WHERE artist_id IN (${sql.join(ids)}) AND role = 'collaborator'
           )
       AND EXISTS (SELECT 1 FROM tracks WHERE tracks.album_id = albums.id AND tracks.approved = true)
     ORDER BY has_release_year DESC, sort_year DESC, albums.title ASC
@@ -209,8 +214,13 @@ artists.get('/:id', async (c) => {
   // non-primary role (featured/guest/compilation) stays out of this list —
   // see appears_on below.
   // Independent of each other, so run them concurrently instead of one round trip at a time.
+  // The main artist's aliases (empty for an alias or a plain artist), and the
+  // main this artist is an alias of. Only a main artist widens its queries.
+  const [aliases, alias_of] = await Promise.all([aliasesOf(artist.id), aliasOf(artist.id)])
+  const ids = [artist.id, ...aliases.map((a) => a.id)]
+
   const [discography, appearsOnRows, performancesRows, trackCreditRows, relationRows, memberOfRows, similarRows] = await Promise.all([
-    fetchArtistDiscography(c, artist.id, artist.name, artist.image_path),
+    fetchArtistDiscography(c, ids, artist.name, artist.image_path),
     db
       .selectFrom('artist_albums')
       .innerJoin('albums', 'albums.id', 'artist_albums.album_id')
@@ -223,12 +233,12 @@ artists.get('/:id', async (c) => {
         'al_artist.id as primary_artist_id',
         'al_artist.name as primary_artist_name',
       ])
-      .where('artist_albums.artist_id', '=', id)
+      .where('artist_albums.artist_id', 'in', ids)
       .where((eb) => eb.or([
         eb('artist_albums.role', 'not in', ['primary', 'collaborator', 'composer', 'performer']),
         // A 'primary' credit on an album someone else owns (e.g. left by an older
         // compilation merge) is still an appearance, not a dead row.
-        eb.and([eb('artist_albums.role', '=', 'primary'), eb('albums.artist_id', '!=', id)]),
+        eb.and([eb('artist_albums.role', '=', 'primary'), eb('albums.artist_id', 'not in', ids)]),
       ]))
       .orderBy('albums.release_year', 'asc')
       .execute(),
@@ -244,7 +254,7 @@ artists.get('/:id', async (c) => {
         'al_artist.id as primary_artist_id',
         'al_artist.name as primary_artist_name',
       ])
-      .where('artist_albums.artist_id', '=', id)
+      .where('artist_albums.artist_id', 'in', ids)
       .where('artist_albums.role', 'in', ['composer', 'performer'])
       .orderBy('albums.release_year', 'asc')
       .execute(),
@@ -261,12 +271,12 @@ artists.get('/:id', async (c) => {
       FROM tracks
       INNER JOIN albums ON albums.id = tracks.album_id
       INNER JOIN artists al_artist ON al_artist.id = albums.artist_id
-      WHERE tracks.artist_id = ${id}
+      WHERE tracks.artist_id IN (${sql.join(ids)})
         AND tracks.approved = true
-        AND albums.artist_id != ${id}
+        AND albums.artist_id NOT IN (${sql.join(ids)})
         AND NOT EXISTS (
           SELECT 1 FROM artist_albums
-          WHERE artist_albums.album_id = albums.id AND artist_albums.artist_id = ${id}
+          WHERE artist_albums.album_id = albums.id AND artist_albums.artist_id IN (${sql.join(ids)})
         )
     `.execute(db),
     db
@@ -281,7 +291,7 @@ artists.get('/:id', async (c) => {
       .selectFrom('artist_relations')
       .innerJoin('artists as ga', 'ga.id', 'artist_relations.artist_id')
       .select(['ga.id', 'ga.name', 'ga.image_path'])
-      .where('artist_relations.related_artist_id', '=', id)
+      .where('artist_relations.related_artist_id', 'in', ids)
       .where('artist_relations.kind', '=', 'member')
       .orderBy('ga.name', 'asc')
       .execute(),
@@ -313,6 +323,15 @@ artists.get('/:id', async (c) => {
   ])
   const { albums: filteredAlbums, singles: ownSingles } = discography
 
+  // A group two aliases both belong to is listed once; an album already in
+  // `albums` is never also an appearance or performance.
+  const memberGroups = [...new Map(memberOfRows.map((g) => [g.id, g])).values()]
+  const ownAlbumIds = new Set(filteredAlbums.map((a) => a.id))
+  const appearsOnAlbums = [...new Map(
+    [...appearsOnRows, ...trackCreditRows.rows].filter((a) => !ownAlbumIds.has(a.id)).map((a) => [a.id, a]),
+  ).values()]
+  const performanceAlbums = performancesRows.filter((a) => !ownAlbumIds.has(a.id))
+
 
   // Classical composer/performer credits — kept out of appears_on (composer
   // and performer are full-recording credits, not guest/featured spots) and
@@ -325,18 +344,17 @@ artists.get('/:id', async (c) => {
   // are keyed by album id, so a single map serves performances and appears_on.
   const [albumTrackCounts, groupDiscographies] = await Promise.all([
     countsService.trackCountsByAlbumIds([
-      ...performancesRows.map(a => a.id),
-      ...appearsOnRows.map(a => a.id),
-      ...trackCreditRows.rows.map(a => a.id),
+      ...performanceAlbums.map(a => a.id),
+      ...appearsOnAlbums.map(a => a.id),
     ]),
     // Each group's own discography, shown as a section on the member's page
     // (one-directional — a group's own page doesn't pull in its members'
     // other work). Groups with no approved-track albums are omitted below
     // rather than shown as an empty section.
-    Promise.all(memberOfRows.map((g) => fetchArtistDiscography(c, g.id, g.name, g.image_path))),
+    Promise.all(memberGroups.map((g) => fetchArtistDiscography(c, [g.id], g.name, g.image_path))),
   ])
 
-  const performances = performancesRows.map(a => ({
+  const performances = performanceAlbums.map(a => ({
     id: a.id,
     title: a.title,
     release_year: a.release_year,
@@ -350,31 +368,21 @@ artists.get('/:id', async (c) => {
   // secondary-credit row above — e.g. a compilation track (Easy Rider's
   // Steppenwolf track showing on Steppenwolf's own artist page).
 
-  const appears_on = [
-    ...appearsOnRows.map(a => ({
-      id: a.id,
-      title: a.title,
-      release_year: a.release_year,
-      image_path: a.image_path,
-      artist: { id: a.primary_artist_id, name: a.primary_artist_name },
-      track_count: albumTrackCounts.get(a.id) ?? 0,
-    })),
-    ...trackCreditRows.rows.map(a => ({
-      id: a.id,
-      title: a.title,
-      release_year: a.release_year,
-      image_path: a.image_path,
-      artist: { id: a.primary_artist_id, name: a.primary_artist_name },
-      track_count: albumTrackCounts.get(a.id) ?? 0,
-    })),
-  ]
+  const appears_on = appearsOnAlbums.map(a => ({
+    id: a.id,
+    title: a.title,
+    release_year: a.release_year,
+    image_path: a.image_path,
+    artist: { id: a.primary_artist_id, name: a.primary_artist_name },
+    track_count: albumTrackCounts.get(a.id) ?? 0,
+  }))
 
 
   const related_artists = relationRows.filter(r => r.kind === 'related' && r.source === 'manual').map(r => ({ id: r.id, name: r.name }))
   const members = relationRows.filter(r => r.kind === 'member').map(r => ({ id: r.id, name: r.name }))
 
 
-  const group_albums = memberOfRows
+  const group_albums = memberGroups
     .map((g, i) => ({ group: { id: g.id, name: g.name }, albums: groupDiscographies[i].albums }))
     .filter((g) => g.albums.length > 0)
   const singles = [...ownSingles, ...groupDiscographies.flatMap((d) => d.singles)]
@@ -389,7 +397,7 @@ artists.get('/:id', async (c) => {
 
   const summary = await summaryPromise
 
-  return c.json({ artist, summary: summary ?? {}, albums: filteredAlbums, singles, appears_on, performances, related_artists, members, group_albums, similar_artists })
+  return c.json({ artist, summary: summary ?? {}, albums: filteredAlbums, singles, appears_on, performances, related_artists, members, group_albums, similar_artists, alias_of, aliases })
 })
 
 // POST /artist/:id/tracks/random — powers Shuffle Artist playback mode. Returns a random
