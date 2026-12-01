@@ -7,7 +7,7 @@ import { countsService } from '../services/countsService.js'
 import { resolveProfileTagIds } from '../services/profileFilter.js'
 import { requireAuth } from '../middleware/auth.js'
 import type { Variables } from '../types.js'
-import { aliasesOf, aliasOf } from '../services/artistAliases.js'
+import { aliasesOf, aliasOf, artistIdsWithAliases } from '../services/artistAliases.js'
 
 // Minimum similarity score to include in similar_artists response (0–1 scale).
 // Adjust this constant to tune how many similar artists appear on artist pages.
@@ -126,9 +126,11 @@ export async function fetchRandomArtists(size: number, tagIds: number[] | null) 
               SELECT DISTINCT a.id
               FROM artists a
               INNER JOIN albums al ON al.artist_id = a.id
+                OR al.artist_id IN (SELECT x.id FROM artists x WHERE x.alias_of_artist_id = a.id)
               INNER JOIN artists_tags at ON at.artist_id = a.id
               WHERE at.tag_id IN (${sql.join(tagIds)})
                 AND a.image_path IS NOT NULL
+                AND a.alias_of_artist_id IS NULL
             ),
             random_ids AS (
               SELECT id FROM eligible_artist_ids ORDER BY random() LIMIT ${size}
@@ -142,7 +144,9 @@ export async function fetchRandomArtists(size: number, tagIds: number[] | null) 
           SELECT DISTINCT a.id
           FROM artists a
           INNER JOIN albums al ON al.artist_id = a.id
+            OR al.artist_id IN (SELECT x.id FROM artists x WHERE x.alias_of_artist_id = a.id)
           WHERE a.image_path IS NOT NULL
+            AND a.alias_of_artist_id IS NULL
         ),
         random_ids AS (
           SELECT id FROM eligible_artist_ids ORDER BY random() LIMIT ${size}
@@ -422,6 +426,7 @@ artists.post('/:id/tracks/random', async (c) => {
     ? body.excludeTrackIds.filter((id: any) => Number.isInteger(id))
     : []
 
+  const ids = await artistIdsWithAliases(artistId)
   const rows = await sql<any>`
     SELECT t.id, t.title, t.track_number, t.duration_sec,
            al.id as album_id, al.title as album_title, al.image_path as album_image_path, al.release_year as album_release_year,
@@ -432,9 +437,9 @@ artists.post('/:id/tracks/random', async (c) => {
     INNER JOIN tracks t ON t.album_id = al.id AND t.approved = true
     LEFT JOIN artists track_ar ON track_ar.id = t.artist_id
     WHERE al.id IN (
-            SELECT id FROM albums WHERE artist_id = ${artistId}
+            SELECT id FROM albums WHERE artist_id IN (${sql.join(ids)})
             UNION
-            SELECT album_id FROM artist_albums WHERE artist_id = ${artistId} AND role = 'collaborator'
+            SELECT album_id FROM artist_albums WHERE artist_id IN (${sql.join(ids)}) AND role = 'collaborator'
           )
       ${excludeTrackIds.length ? sql`AND t.id NOT IN (${sql.join(excludeTrackIds)})` : sql``}
     ORDER BY random()

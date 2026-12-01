@@ -231,3 +231,49 @@ test('GET main: a third-party album both aliases performed on appears once in pe
   const body = await getArtist(f.main.id)
   assert.equal(body.performances.filter((a: any) => a.id === third.id).length, 1)
 })
+
+test('POST /artists/:main/tracks/random returns alias tracks', async () => {
+  const main = await createArtist('shufal-main')
+  const alias = await createArtist('shufal-alias')
+  await db.updateTable('artists').set({ alias_of_artist_id: main.id }).where('id', '=', alias.id).execute()
+  const album = await createAlbum('shufal-album', alias.id)
+  const t1 = await createTrack('shufal-1', album.id, alias.id)
+  const t2 = await createTrack('shufal-2', album.id, alias.id)
+  const res = await appWithUser().request(`/artists/${main.id}/tracks/random`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ limit: 10 }),
+  })
+  const ids = (await res.json()).tracks.map((t: any) => t.id)
+  assert.ok(ids.includes(t1.id) && ids.includes(t2.id))
+})
+
+async function randomAliasFixture(label: string, mainHasAlbum: boolean) {
+  const main = await createArtist(`${label}-main`)
+  const alias = await createArtist(`${label}-alias`)
+  await db.updateTable('artists').set({ alias_of_artist_id: main.id }).where('id', '=', alias.id).execute()
+  await db.updateTable('artists').set({ image_path: '/fixture.jpg' }).where('id', 'in', [main.id, alias.id]).execute()
+  if (mainHasAlbum) await createAlbum(`${label}-main-album`, main.id)
+  await createAlbum(`${label}-alias-album`, alias.id)
+  const tag = await createTag(`${label}-tag`)
+  await tagArtist(main.id, tag.id)
+  await tagArtist(alias.id, tag.id)
+  const profile = await createProfile(label, [tag.id])
+  return { main, alias, profile }
+}
+
+test('GET /artists/random excludes aliases', async () => {
+  const f = await randomAliasFixture('rnd-excl', true)
+  const body = await (await appWithUser().request(`/artists/random?size=200&profileId=${f.profile.id}`)).json()
+  const ids = body.map((a: any) => a.id)
+  assert.ok(ids.includes(f.main.id))
+  assert.equal(ids.includes(f.alias.id), false)
+})
+
+test('GET /artists/random includes a main whose only albums are an alias\'s', async () => {
+  const f = await randomAliasFixture('rnd-incl', false)
+  const body = await (await appWithUser().request(`/artists/random?size=200&profileId=${f.profile.id}`)).json()
+  const ids = body.map((a: any) => a.id)
+  assert.ok(ids.includes(f.main.id))
+  assert.equal(ids.includes(f.alias.id), false)
+})
