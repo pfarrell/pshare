@@ -2,11 +2,11 @@ import type { Kysely } from 'kysely'
 import type { Database } from '../db/database.js'
 import { reassignExternalLinks, reassignFactoids } from './entityDeleteService.js'
 
+export class AliasMergeError extends Error {}
+
 // Folds `loserId` into `targetId` and deletes the loser. Run inside
 // db.transaction(): albums.artist_id / tracks.artist_id have no FK, so a
 // half-finished merge would silently orphan rows.
-export class AliasMergeError extends Error {}
-
 export async function mergeArtistInto(targetId: number, loserId: number, trx: Kysely<Database>): Promise<void> {
   // Aliases are one level deep. Refuse before changing anything if the merge
   // would leave an alias (the target) owning aliases (the loser's).

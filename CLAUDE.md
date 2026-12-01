@@ -166,6 +166,7 @@ Images are served externally: `https://patf.net/images/` in production, `/images
 - `user_playlists` — user ↔ playlist with role
 - `artist_albums` — many-to-many artist ↔ album with role (primary/compilation/featured/guest/collaborator) and order
 - `artist_relations` — similar/related artist pairs with source, similarity score, `is_hidden`, `force_show`
+- `artists.alias_of_artist_id` — artist aliases (one level: a main can't be an alias, an alias can't have aliases; FK `ON DELETE SET NULL`, migration 069). Logic in `server/src/services/artistAliases.ts`; link/unlink via `PUT /admin/artist/:id/alias-of` (400 naming the offending artist on a chain). `GET /artist/:id` returns `alias_of`/`aliases`, and for a main merges its aliases' discography (albums labelled "as <alias>"). The public `/artist/:id` page redirects an alias to `/artist/<main>?from=<alias>` (`?redirect=no` shows the alias itself); `/admin/artist/:id` never redirects. Shuffle, the Home grid, the merge tool, the jukebox and the Spotify missing-albums list are alias-aware. Alias code never rewrites `albums.artist_id`/`tracks.artist_id`, and imports never rewrite to the main's name. `mergeArtistStubs` skips artists in an alias relationship (a main's albums may all sit under aliases).
 - `external_lookups` — cache of results from external service lookups (entity_type, entity_id, service)
 - `images` — image records for artists/albums with source, status, dimensions, primary flag
 - `collections` — named album collections
