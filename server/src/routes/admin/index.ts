@@ -4,6 +4,7 @@ import artists from './artists.js'
 import albums from './albums.js'
 import tracks from './tracks.js'
 import relations from './relations.js'
+import aliases from './aliases.js'
 import images from './images.js'
 import musicbrainz from './musicbrainz.js'
 import tags from './tags.js'
@@ -20,6 +21,7 @@ admin.route('/', artists)
 admin.route('/', albums)
 admin.route('/', tracks)
 admin.route('/', relations)
+admin.route('/', aliases)
 admin.route('/', images)
 admin.route('/', musicbrainz)
 admin.route('/', tags)

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, Link } from 'react-router-dom';
 import Artist from './Artist';
 import { useAuthStore } from '../stores/authStore';
 import { useFavoritesStore } from '../stores/favoritesStore';
@@ -37,9 +37,15 @@ const artistData = {
   similar_artists: [],
 };
 
-const renderArtist = () =>
+const LocationProbe = () => {
+  const loc = useLocation();
+  return <div data-testid="location">{loc.pathname + loc.search}</div>;
+};
+
+const renderArtist = (url = '/artist/1') =>
   render(
-    <MemoryRouter initialEntries={['/artist/1']}>
+    <MemoryRouter initialEntries={[url]}>
+      <LocationProbe />
       <Routes>
         <Route path="/artist/:id" element={<Artist />} />
       </Routes>
@@ -541,5 +547,120 @@ describe('Artist page — album sort', () => {
     expect(titles().slice(0, 3)).toEqual(['Middle Release', 'Undated', 'Newest Release']);
     expect(document.querySelector('.album-year-divider')).toBeNull();
     expect(localStorage.getItem('artist-album-sort')).toBe('added');
+  });
+});
+
+describe('Artist page — aliases', () => {
+  const aliasList = [{ id: 5, name: 'Johnny' }, { id: 6, name: 'John C' }];
+
+  test('redirects an alias to its main with ?from', async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: { id: 9, name: 'Main' }, aliases: [] } });
+    renderArtist('/artist/1');
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/artist/9?from=1'));
+  });
+
+  const idAware = () => {
+    const aliasResponse = { ...artistData, artist: { id: 1, name: 'Johnny' }, albums: [], alias_of: { id: 9, name: 'Main' }, aliases: [] };
+    const mainResponse = { ...artistData, artist: { id: 9, name: 'Main' }, albums: [], alias_of: null, aliases: [{ id: 1, name: 'Johnny' }] };
+    apiService.getArtist.mockImplementation((id) => Promise.resolve({ data: String(id) === '1' ? aliasResponse : mainResponse }));
+  };
+
+  test('redirect lands on main exactly once and shows the Redirected-from note', async () => {
+    idAware();
+    renderArtist('/artist/1');
+    await screen.findByText(/Redirected from/);
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/artist\/9\?from=1$/);
+  });
+
+  test('clicking "Alias of Main →" from ?redirect=no lands on /artist/9 without from', async () => {
+    idAware();
+    renderArtist('/artist/1?redirect=no');
+    await userEvent.click(await screen.findByRole('link', { name: 'Alias of Main →' }));
+    await screen.findByRole('heading', { name: 'Main' });
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/artist\/9$/);
+  });
+
+  test('shows the error page when navigating from a loaded artist to one that fails', async () => {
+    apiService.getArtist.mockImplementation((id) =>
+      String(id) === '1' ? Promise.resolve({ data: { ...artistData, albums: [] } }) : Promise.reject(new Error('nope')));
+    render(
+      <MemoryRouter initialEntries={['/artist/1']}>
+        <Link to="/artist/2">go</Link>
+        <Routes>
+          <Route path="/artist/:id" element={<Artist />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await screen.findByRole('heading', { name: 'Test Artist' });
+    await userEvent.click(screen.getByRole('link', { name: 'go' }));
+    expect(await screen.findByText('Failed to load artist')).toBeInTheDocument();
+  });
+
+  test('?redirect=no shows the alias page with "Alias of Main →"', async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: { id: 9, name: 'Main' }, aliases: [] } });
+    renderArtist('/artist/1?redirect=no');
+    const link = await screen.findByRole('link', { name: 'Alias of Main →' });
+    expect(link).toHaveAttribute('href', '/artist/9');
+    expect(screen.getByTestId('location')).toHaveTextContent('/artist/1?redirect=no');
+  });
+
+  test('shows "(Redirected from Johnny)" when ?from matches an alias', async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: null, aliases: aliasList } });
+    renderArtist('/artist/1?from=5');
+    await screen.findByText(/Redirected from/);
+    const links = screen.getAllByRole('link', { name: 'Johnny' });
+    expect(links.some((l) => l.getAttribute('href') === '/artist/5?redirect=no')).toBe(true);
+  });
+
+  test("ignores ?from that isn't one of aliases", async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: null, aliases: aliasList } });
+    renderArtist('/artist/1?from=99');
+    await screen.findByText('Test Artist');
+    expect(screen.queryByText(/Redirected from/)).not.toBeInTheDocument();
+  });
+
+  test('lists "Also recorded as:" with alias links', async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: null, aliases: aliasList } });
+    renderArtist();
+    await screen.findByText(/Also recorded as:/);
+    expect(screen.getByRole('link', { name: 'John C' })).toHaveAttribute('href', '/artist/6?redirect=no');
+    expect(screen.queryByRole('link', { name: 'Edit John C' })).not.toBeInTheDocument();
+  });
+
+  test('admins get an edit link per alias', async () => {
+    useAuthStore.setState({ isAdmin: true, isAuthenticated: true });
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: null, aliases: aliasList } });
+    renderArtist();
+    const edit = await screen.findByRole('link', { name: 'Edit Johnny' });
+    expect(edit).toHaveAttribute('href', '/admin/artist/5');
+  });
+
+  test('labels alias albums "as <alias name>"', async () => {
+    apiService.getArtist.mockResolvedValue({
+      data: {
+        ...artistData,
+        alias_of: null,
+        aliases: aliasList,
+        albums: [album(10, 'Own Album', 2000), { ...album(11, 'Old Album', 1980), artist: { id: 5, name: 'Johnny' } }],
+      },
+    });
+    renderArtist();
+    await screen.findByText('Old Album');
+    expect(screen.getAllByText('as Johnny')).toHaveLength(1);
+    expect(screen.queryByText(/^as Test Artist/)).not.toBeInTheDocument();
+  });
+
+  test('renders for a zero-padded route id like /artist/007', async () => {
+    apiService.getArtist.mockResolvedValue({
+      data: { ...artistData, artist: { ...artistData.artist, id: 7 }, albums: [album(10, 'Own Album', 2000)] },
+    });
+    renderArtist('/artist/007');
+    expect(await screen.findByText('Own Album')).toBeInTheDocument();
+  });
+
+  test('renders without alias_of/aliases fields', async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [album(10, 'Own Album', 2000)] } });
+    renderArtist();
+    expect(await screen.findByText('Own Album')).toBeInTheDocument();
   });
 });

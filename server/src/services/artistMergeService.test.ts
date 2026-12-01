@@ -183,3 +183,56 @@ test('regression: musicbrainz tags move to the target, deduping shared tags (the
   // target's own row for the shared tag must survive untouched, not the loser's
   assert.equal(rows.find((r) => r.name === sharedTag)!.tag_count, 7)
 })
+
+const aliasOf = async (id: number) =>
+  (await db.selectFrom('artists').select('alias_of_artist_id').where('id', '=', id).executeTakeFirstOrThrow()).alias_of_artist_id
+
+test('merge moves the loser\'s aliases to the target', async () => {
+  const target = await createArtist('alias-merge-target')
+  const loser = await createArtist('alias-merge-loser')
+  const x = await createArtist('alias-merge-x')
+  await db.updateTable('artists').set({ alias_of_artist_id: loser.id }).where('id', '=', x.id).execute()
+
+  await db.transaction().execute((trx) => mergeArtistInto(target.id, loser.id, trx))
+
+  assert.equal(await aliasOf(x.id), target.id)
+})
+
+test('merging an alias into its own main leaves the main clean', async () => {
+  const target = await createArtist('alias-main-target')
+  const loser = await createArtist('alias-main-loser')
+  await db.updateTable('artists').set({ alias_of_artist_id: target.id }).where('id', '=', loser.id).execute()
+
+  await db.transaction().execute((trx) => mergeArtistInto(target.id, loser.id, trx))
+
+  assert.equal(await aliasOf(target.id), null)
+})
+
+test('merging a main into its own alias clears the self-reference', async () => {
+  const target = await createArtist('alias-self-target')
+  const loser = await createArtist('alias-self-loser')
+  const y = await createArtist('alias-self-y')
+  await db.updateTable('artists').set({ alias_of_artist_id: loser.id }).where('id', 'in', [target.id, y.id]).execute()
+
+  await db.transaction().execute((trx) => mergeArtistInto(target.id, loser.id, trx))
+
+  assert.equal(await aliasOf(target.id), null)
+  assert.equal(await aliasOf(y.id), target.id)
+})
+
+test('refuses a merge that would make an alias have aliases', async () => {
+  const m = await createArtist('alias-refuse-m')
+  const target = await createArtist('alias-refuse-target')
+  const loser = await createArtist('alias-refuse-loser')
+  const z = await createArtist('alias-refuse-z')
+  await db.updateTable('artists').set({ alias_of_artist_id: m.id }).where('id', '=', target.id).execute()
+  await db.updateTable('artists').set({ alias_of_artist_id: loser.id }).where('id', '=', z.id).execute()
+
+  await assert.rejects(
+    db.transaction().execute((trx) => mergeArtistInto(target.id, loser.id, trx)),
+    /alias/,
+  )
+
+  assert.ok(await db.selectFrom('artists').select('id').where('id', '=', loser.id).executeTakeFirst())
+  assert.equal(await aliasOf(z.id), loser.id)
+})

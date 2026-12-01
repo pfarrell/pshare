@@ -14,6 +14,7 @@ import AdminField from '../components/admin/AdminField';
 import EntityImageGallery from '../components/admin/EntityImageGallery';
 import WikipediaSlugInput from '../components/admin/WikipediaSlugInput';
 import AdminFormActions from '../components/admin/AdminFormActions';
+import ArtistAliasSection from './admin/artist/ArtistAliasSection';
 import ArtistRelationsSection from './admin/artist/ArtistRelationsSection';
 import ArtistMergeSection from './admin/artist/ArtistMergeSection';
 import FactoidsPanel from '../components/FactoidsPanel';
@@ -44,6 +45,7 @@ const AdminArtist = () => {
   const [ownTrackCount, setOwnTrackCount] = useState(0);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [relationsReloadKey, setRelationsReloadKey] = useState(0);
+  const [aliasInfo, setAliasInfo] = useState({ alias_of: null, aliases: [] });
 
   useEffect(() => {
     const fetchArtistData = async () => {
@@ -52,8 +54,12 @@ const AdminArtist = () => {
         const response = await apiService.getArtist(id);
         const { artist } = response.data;
         setArtistData(artist);
-        setOwnAlbumCount(response.data.albums?.length ?? 0);
-        setOwnTrackCount((response.data.albums || []).reduce((sum, a) => sum + (a.track_count ?? 0), 0));
+        setAliasInfo({ alias_of: response.data.alias_of ?? null, aliases: response.data.aliases ?? [] });
+        // A main's album list includes its aliases' albums; deleting/merging the main doesn't own those.
+        const aliasIds = new Set((response.data.aliases ?? []).map((a) => Number(a.id)));
+        const ownAlbums = (response.data.albums || []).filter((a) => !aliasIds.has(Number(a.artist?.id)));
+        setOwnAlbumCount(ownAlbums.length);
+        setOwnTrackCount(ownAlbums.reduce((sum, a) => sum + (a.track_count ?? 0), 0));
         setName(artist.name || '');
         setImagePath(artist.image_path || '');
         setWikipedia(artist.wikipedia || '');
@@ -73,6 +79,12 @@ const AdminArtist = () => {
     if (id) {
       fetchArtistData();
     }
+  }, [id]);
+
+  // Refresh only the alias data so unsaved form edits survive a link change.
+  const refreshAliases = useCallback(async () => {
+    const response = await apiService.getArtist(id);
+    setAliasInfo({ alias_of: response.data.alias_of ?? null, aliases: response.data.aliases ?? [] });
   }, [id]);
 
   // Track changes to form fields
@@ -266,6 +278,13 @@ const AdminArtist = () => {
 
         <AdminFormActions saving={saving} onCancel={handleCancel} onDelete={handleDelete} deleteLabel="Delete Artist" />
       </form>
+
+      <ArtistAliasSection
+        artistId={Number(id)}
+        aliasOf={aliasInfo.alias_of}
+        aliases={aliasInfo.aliases}
+        onChanged={refreshAliases}
+      />
 
       <ArtistRelationsSection artistId={id} reloadKey={relationsReloadKey} />
 

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { db, pool } from '../../db/database.js'
 import { sql } from 'kysely'
-import { mergeArtistInto } from '../../services/artistMergeService.js'
+import { mergeArtistInto, AliasMergeError } from '../../services/artistMergeService.js'
 import { lookupArtistMBID } from '../../services/musicbrainz.js'
 import { fetchArtistImageFromFanart } from '../../services/fanart.js'
 import { fetchSimilarArtists } from '../../services/lastfmSimilar.js'
@@ -135,13 +135,16 @@ router.delete('/artist/:id', async (c) => {
 
 // Merge stub artists whose name is highly similar to the given artist into it.
 // Stubs are artists with no albums and no tracks, created by the similar-artist lookup.
-async function mergeArtistStubs(artistId: number, name: string): Promise<void> {
+// Artists in an alias relationship are never stubs (a main's albums may all be under aliases).
+export async function mergeArtistStubs(artistId: number, name: string): Promise<void> {
   const nameLower = name.toLowerCase()
   const { rows: stubs } = await pool.query<{ id: number; name: string }>(
     `SELECT id, name FROM artists
      WHERE id != $1
        AND NOT EXISTS (SELECT 1 FROM albums WHERE albums.artist_id = artists.id)
        AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.artist_id = artists.id)
+       AND artists.alias_of_artist_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM artists x WHERE x.alias_of_artist_id = artists.id)
        AND (
          similarity(lower(name), lower($2)) >= 0.5
          OR lower(name) LIKE $3
@@ -151,9 +154,13 @@ async function mergeArtistStubs(artistId: number, name: string): Promise<void> {
   )
 
   for (const stub of stubs) {
-    console.log(`  Merging stub artist "${stub.name}" (id=${stub.id}) into "${name}" (id=${artistId})`)
-    await db.transaction().execute((trx) => mergeArtistInto(artistId, stub.id, trx))
-    console.log(`  Merged stub artist ${stub.id} into ${artistId}`)
+    try {
+      console.log(`  Merging stub artist "${stub.name}" (id=${stub.id}) into "${name}" (id=${artistId})`)
+      await db.transaction().execute((trx) => mergeArtistInto(artistId, stub.id, trx))
+      console.log(`  Merged stub artist ${stub.id} into ${artistId}`)
+    } catch (err) {
+      console.warn(`  Skipped stub artist ${stub.id}:`, err instanceof Error ? err.message : err)
+    }
   }
 }
 
@@ -285,6 +292,7 @@ router.post('/artist/:id/merge', async (c) => {
 
     return c.json({ success: true, merged: loserIds.length })
   } catch (error) {
+    if (error instanceof AliasMergeError) return c.json({ error: error.message }, 400)
     console.error('Error merging artists:', error)
     return c.json({ error: 'Failed to merge artists' }, 500)
   }

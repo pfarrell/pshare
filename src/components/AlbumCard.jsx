@@ -10,7 +10,7 @@ import { apiService } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { formatCount, getAlbumYear } from '../utils/formatters';
 
-const AlbumCard = ({ album, artist, onClick, imageUrl, hideArtist = false }) => {
+const AlbumCard = ({ album, artist, onClick, imageUrl, hideArtist = false, creditAs }) => {
   const [showCollectionModal, setShowCollectionModal] = useState(false);
   const navigate = useNavigate();
   const { isAuthenticated } = useAuthStore();
@@ -28,7 +28,9 @@ const AlbumCard = ({ album, artist, onClick, imageUrl, hideArtist = false }) => 
   const yearText = getAlbumYear(album.release_year);
   const yearSuffix = yearText ? ` · ${yearText}` : '';
   const metaText = [yearText, trackCount].filter(Boolean).join(' · ');
-  const subtitle = hideArtist
+  const subtitle = creditAs
+    ? `Album · as ${creditAs}${yearSuffix}${trackCountSuffix}`
+    : hideArtist
     ? `Album${yearSuffix}${trackCountSuffix}`
     : `Album · ${artist?.name || ''}${album.has_collaborators ? ' +' : ''}${yearSuffix}${trackCountSuffix}`;
 
@@ -50,7 +52,11 @@ const AlbumCard = ({ album, artist, onClick, imageUrl, hideArtist = false }) => 
         }}
         cardFooter={(
           <>
-            {!hideArtist && (
+            {creditAs ? (
+              <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '0.25rem 0 0 0' }}>
+                as {creditAs}
+              </p>
+            ) : !hideArtist && (
               <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '0.25rem 0 0 0', cursor: 'pointer' }}>
                 {artist?.name}{album.has_collaborators && ' +'}
               </p>

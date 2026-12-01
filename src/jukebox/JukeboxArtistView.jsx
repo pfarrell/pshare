@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { apiService } from '../services/api';
 import JukeboxAlbumTile from './JukeboxAlbumTile';
 import { useQueueActions } from '../hooks/useQueueActions';
@@ -15,33 +15,50 @@ const JukeboxArtistView = ({ artist, onSelectAlbum, onBack, onEnqueue }) => {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
 
+  const requestRef = useRef(0);
+
+  // An alias has no career of its own: follow alias_of to the main artist in
+  // place (the kiosk has no URL to redirect). Responses from a superseded
+  // request are ignored.
   const load = () => {
+    const request = ++requestRef.current;
+    const current = () => request === requestRef.current;
     setError(false);
     setData(null);
     apiService.getArtist(artist.id, { summary: false })
-      .then((response) => setData(response.data))
-      .catch(() => setError(true));
+      .then((response) => {
+        const aliasOf = response.data?.alias_of;
+        if (!aliasOf?.id) return response;
+        return apiService.getArtist(aliasOf.id, { summary: false });
+      })
+      .then((response) => { if (current()) setData(response.data); })
+      .catch(() => { if (current()) setError(true); });
   };
 
   useEffect(() => {
     load();
+    return () => { requestRef.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch only when the artist actually changes, not on every load() identity change
   }, [artist.id]);
 
+  // The artist actually shown: the main artist once loaded (the prop may be an alias).
+  const effectiveId = data?.artist?.id ?? artist.id;
+  const effectiveName = data?.artist?.name ?? artist.name;
+
   // #72: unowned Spotify albums, merged in by year ([] unless the kiosk can play Spotify).
-  const spotifyAlbums = useSpotifyArtistAlbums(artist.id);
+  const spotifyAlbums = useSpotifyArtistAlbums(data ? effectiveId : null);
   const merged = data ? mergeArtistAlbums(data.albums, spotifyAlbums) : [];
 
   const shuffle = useQueueActions(
-    () => apiService.getRandomScopeTracks('artist', artist.id).then((response) => response.data.tracks),
-    { queueSource: { type: 'artist', id: artist.id }, errorLabel: 'Failed to shuffle artist' }
+    () => apiService.getRandomScopeTracks('artist', effectiveId).then((response) => response.data.tracks),
+    { queueSource: { type: 'artist', id: effectiveId }, errorLabel: 'Failed to shuffle artist' }
   );
 
   return (
     <div className="jukebox-drill-view">
       <button type="button" className="jukebox-back-button" onClick={onBack}>‹ Back</button>
       <div className="jukebox-artist-header">
-        <h2 className="jukebox-drill-title">{artist.name}</h2>
+        <h2 className="jukebox-drill-title">{effectiveName}</h2>
         <button
           type="button"
           className="jukebox-shuffle-button"
@@ -72,7 +89,7 @@ const JukeboxArtistView = ({ artist, onSelectAlbum, onBack, onEnqueue }) => {
                 title: typeof album.name === 'string' ? album.name : '',
                 source: 'spotify',
                 imageUrl: album.imageUrl ?? null,
-                artist: { name: data.artist?.name ?? artist.name },
+                artist: { name: effectiveName },
               }}
               imageUrl={album.imageUrl ?? null}
               badge={<SpotifyLogo className="jukebox-spotify-logo jukebox-album-tile-badge" />}

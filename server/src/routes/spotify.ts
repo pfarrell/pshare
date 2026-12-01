@@ -14,6 +14,7 @@ import { spotifyLibraryMatcher, normalizeForMatch } from '../services/spotifyLib
 import { candidateMatchesAlbum, matchAlbumFill, preferredCandidates, titleKey } from '../services/spotifyAlbumFill.js'
 import type { FillCandidate, LibraryAlbumForFill } from '../services/spotifyAlbumFill.js'
 import { db } from '../db/database.js'
+import { aliasesOf } from '../services/artistAliases.js'
 import { searchService } from '../services/searchService.js'
 import { parseIntParam } from '../utils/http.js'
 import { getAlbumSummary, getArtistSummary, withDeadline } from '../services/wikipedia.js'
@@ -132,6 +133,23 @@ export const localArtistLookup = {
   },
 }
 
+// Approved album titles the library owns under the artist's aliases. An object
+// so route tests can stub it without a database.
+export const aliasAlbumLookup = {
+  async titles(mainId: number): Promise<string[]> {
+    const aliases = await aliasesOf(mainId)
+    if (aliases.length === 0) return []
+    const rows = await db.selectFrom('albums').select('albums.title')
+      .where('albums.artist_id', 'in', aliases.map((a) => a.id))
+      .where((eb) => eb.exists(
+        eb.selectFrom('tracks').select('tracks.id')
+          .whereRef('tracks.album_id', '=', 'albums.id').where('tracks.approved', '=', true),
+      ))
+      .execute()
+    return rows.map((r) => r.title ?? '')
+  },
+}
+
 let artistAlbumsCache = createSpotifyArtistAlbumsCache({
   ttlMs: SPOTIFY_ARTIST_ALBUMS_TTL_MS,
   maxEntries: SPOTIFY_ARTIST_ALBUMS_MAX_ENTRIES,
@@ -175,7 +193,20 @@ spotify.get('/artists/:localArtistId/albums', async (c) => {
     }
   }
 
-  const albums = (await withLocalIds(entry.albums)).filter((a) => a.localId === null)
+  // Alias-owned albums are an extra filter; if the lookup fails, show the list unfiltered.
+  const aliasTitles = new Set<string>()
+  if (entry.albums.length > 0) {
+    try {
+      for (const t of await aliasAlbumLookup.titles(localArtistId)) {
+        const key = normalizeForMatch(t)
+        if (key) aliasTitles.add(key)
+      }
+    } catch (err) {
+      console.error('Alias album lookup failed:', err)
+    }
+  }
+  const albums = (await withLocalIds(entry.albums))
+    .filter((a) => a.localId === null && !aliasTitles.has(normalizeForMatch(a.name)))
   return c.json({
     configured: true, spotifyArtist: entry.spotifyArtist, albums,
     hasOwnReleases: entry.hasOwnReleases ?? null, guestTracks: entry.guestTracks ?? [],

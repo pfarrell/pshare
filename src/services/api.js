@@ -252,6 +252,7 @@ export const apiService = {
   mergeArtists: (id, loser_ids) => api.post(`/admin/artist/${id}/merge`, { loser_ids }),
   addRelatedArtist: (artistId, relatedArtistId, kind = 'related') => api.post(`/admin/artist/${artistId}/related`, { related_artist_id: relatedArtistId, kind }),
   removeRelatedArtist: (artistId, relatedArtistId, kind) => api.delete(`/admin/artist/${artistId}/related/${relatedArtistId}`, { params: { kind } }),
+  setArtistAliasOf: (artistId, aliasOfArtistId) => api.put(`/admin/artist/${artistId}/alias-of`, { alias_of_artist_id: aliasOfArtistId }),
   getErrors: (page = 1, limit = 25, source = null) => api.get(`/admin/errors${qs({ page, limit, source })}`),
   dismissError: (id) => api.delete(`/admin/errors/${id}`),
   clearErrors: () => api.delete('/admin/errors'),
