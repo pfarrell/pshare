@@ -1,6 +1,6 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, Link } from 'react-router-dom';
 import Artist from './Artist';
 import { useAuthStore } from '../stores/authStore';
 import { useFavoritesStore } from '../stores/favoritesStore';
@@ -578,6 +578,22 @@ describe('Artist page — aliases', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Alias of Main →' }));
     await screen.findByRole('heading', { name: 'Main' });
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/artist\/9$/);
+  });
+
+  test('shows the error page when navigating from a loaded artist to one that fails', async () => {
+    apiService.getArtist.mockImplementation((id) =>
+      String(id) === '1' ? Promise.resolve({ data: { ...artistData, albums: [] } }) : Promise.reject(new Error('nope')));
+    render(
+      <MemoryRouter initialEntries={['/artist/1']}>
+        <Link to="/artist/2">go</Link>
+        <Routes>
+          <Route path="/artist/:id" element={<Artist />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await screen.findByRole('heading', { name: 'Test Artist' });
+    await userEvent.click(screen.getByRole('link', { name: 'go' }));
+    expect(await screen.findByText('Failed to load artist')).toBeInTheDocument();
   });
 
   test('?redirect=no shows the alias page with "Alias of Main →"', async () => {

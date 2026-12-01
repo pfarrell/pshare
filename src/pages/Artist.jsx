@@ -91,7 +91,7 @@ const Artist = () => {
     );
   }
 
-  if (redirecting || (artistData?.artist && !dataIsForThisId)) {
+  if (!error && (redirecting || (artistData?.artist && !dataIsForThisId))) {
     return <Loading message="Loading artist"/>;
   }
 
