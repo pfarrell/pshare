@@ -218,3 +218,16 @@ test('GET artist with no aliases: alias_of null, aliases []', async () => {
   assert.equal(body.alias_of, null)
   assert.deepEqual(body.aliases, [])
 })
+
+test('GET main: a third-party album both aliases performed on appears once in performances', async () => {
+  const f = await aliasFixture('al8')
+  const other = await createArtist('al8-other')
+  const third = await createAlbum('al8-third', other.id)
+  await createTrack('al8-third-t', third.id, other.id)
+  await db.insertInto('artist_albums').values([
+    { artist_id: f.aliasA.id, album_id: third.id, role: 'performer' },
+    { artist_id: f.aliasB.id, album_id: third.id, role: 'performer' },
+  ]).execute()
+  const body = await getArtist(f.main.id)
+  assert.equal(body.performances.filter((a: any) => a.id === third.id).length, 1)
+})

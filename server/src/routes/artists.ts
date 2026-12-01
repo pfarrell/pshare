@@ -216,10 +216,11 @@ artists.get('/:id', async (c) => {
   // Independent of each other, so run them concurrently instead of one round trip at a time.
   // The main artist's aliases (empty for an alias or a plain artist), and the
   // main this artist is an alias of. Only a main artist widens its queries.
-  const [aliases, alias_of] = await Promise.all([aliasesOf(artist.id), aliasOf(artist.id)])
+  const aliases = await aliasesOf(artist.id)
   const ids = [artist.id, ...aliases.map((a) => a.id)]
 
-  const [discography, appearsOnRows, performancesRows, trackCreditRows, relationRows, memberOfRows, similarRows] = await Promise.all([
+  const [alias_of, discography, appearsOnRows, performancesRows, trackCreditRows, relationRows, memberOfRows, similarRows] = await Promise.all([
+    aliasOf(artist.id),
     fetchArtistDiscography(c, ids, artist.name, artist.image_path),
     db
       .selectFrom('artist_albums')
@@ -330,7 +331,9 @@ artists.get('/:id', async (c) => {
   const appearsOnAlbums = [...new Map(
     [...appearsOnRows, ...trackCreditRows.rows].filter((a) => !ownAlbumIds.has(a.id)).map((a) => [a.id, a]),
   ).values()]
-  const performanceAlbums = performancesRows.filter((a) => !ownAlbumIds.has(a.id))
+  const performanceAlbums = [...new Map(
+    performancesRows.filter((a) => !ownAlbumIds.has(a.id)).map((a) => [a.id, a]),
+  ).values()]
 
 
   // Classical composer/performer credits — kept out of appears_on (composer
@@ -386,7 +389,6 @@ artists.get('/:id', async (c) => {
     .map((g, i) => ({ group: { id: g.id, name: g.name }, albums: groupDiscographies[i].albums }))
     .filter((g) => g.albums.length > 0)
   const singles = [...ownSingles, ...groupDiscographies.flatMap((d) => d.singles)]
-
 
   const similar_artists = similarRows.map(r => ({
     id: r.id,
