@@ -37,8 +37,8 @@ const JukeboxArtistView = ({ artist, onSelectAlbum, onBack, onEnqueue }) => {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch only when the artist actually changes, not on every load() identity change
     return () => { requestRef.current += 1; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch only when the artist actually changes, not on every load() identity change
   }, [artist.id]);
 
   // The artist actually shown: the main artist once loaded (the prop may be an alias).
@@ -46,7 +46,7 @@ const JukeboxArtistView = ({ artist, onSelectAlbum, onBack, onEnqueue }) => {
   const effectiveName = data?.artist?.name ?? artist.name;
 
   // #72: unowned Spotify albums, merged in by year ([] unless the kiosk can play Spotify).
-  const spotifyAlbums = useSpotifyArtistAlbums(effectiveId);
+  const spotifyAlbums = useSpotifyArtistAlbums(data ? effectiveId : null);
   const merged = data ? mergeArtistAlbums(data.albums, spotifyAlbums) : [];
 
   const shuffle = useQueueActions(

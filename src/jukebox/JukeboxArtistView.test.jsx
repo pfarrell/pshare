@@ -16,7 +16,8 @@ vi.mock('../hooks/useQueueActions', () => ({ useQueueActions: vi.fn(() => queue)
 
 // #72: Spotify albums for this artist (default: none).
 const spotifyAlbums = { value: [] };
-vi.mock('../player/spotify/useSpotifyArtistAlbums', () => ({ useSpotifyArtistAlbums: () => spotifyAlbums.value }));
+const spotifyHook = vi.fn(() => spotifyAlbums.value);
+vi.mock('../player/spotify/useSpotifyArtistAlbums', () => ({ useSpotifyArtistAlbums: (...a) => spotifyHook(...a) }));
 
 import { apiService } from '../services/api';
 import { useQueueActions } from '../hooks/useQueueActions';
@@ -26,6 +27,7 @@ const artist = { id: 5, name: 'Test Artist' };
 beforeEach(() => {
   vi.clearAllMocks();
   spotifyAlbums.value = [];
+  spotifyHook.mockImplementation(() => spotifyAlbums.value);
   queue.loading = false;
 });
 
@@ -186,6 +188,8 @@ test('opening an alias loads the main artist', async () => {
   expect(await screen.findByText('Career Album')).toBeInTheDocument();
   expect(apiService.getArtist).toHaveBeenNthCalledWith(2, 9, { summary: false });
   expect(screen.getByRole('heading', { name: 'Main Artist' })).toBeInTheDocument();
+  expect(spotifyHook).toHaveBeenLastCalledWith(9);
+  expect(spotifyHook).not.toHaveBeenCalledWith(5);
 
   const [source, options] = useQueueActions.mock.calls.at(-1);
   expect(options.queueSource).toEqual({ type: 'artist', id: 9 });
