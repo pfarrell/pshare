@@ -102,7 +102,11 @@ let artistFiveName = 'Taylor Swift'
 mock.method(localArtistLookup, 'findName', async (id: number) => (id === 5 ? artistFiveName : null))
 
 let aliasTitles: string[] = []
-mock.method(aliasAlbumLookup, 'titles', async () => aliasTitles)
+let aliasLookupFails = false
+mock.method(aliasAlbumLookup, 'titles', async () => {
+  if (aliasLookupFails) throw new Error('db down')
+  return aliasTitles
+})
 
 const artistApi = (opts: { artists?: unknown[]; albums?: unknown[]; singlesTotal?: number; appearsOn?: unknown[]; releaseTracks?: Record<string, unknown[]> } = {}) => (url: string) => {
   if (url.includes('/search?')) {
@@ -136,6 +140,7 @@ beforeEach(() => {
   matcherCalls = 0
   ownedAlbumIds = new Set()
   aliasTitles = []
+  aliasLookupFails = false
 })
 
 test('artist albums: 400 for a non-integer id', async () => {
@@ -183,6 +188,17 @@ test('artist albums: albums owned under an alias are hidden', async () => {
   stubArtistSpotify(artistApi({ albums: [albumRaw('af', 'American  Fool'), albumRaw('new', 'Lover')] }))
   const body = await (await app.request('/spotify/artists/5/albums')).json()
   assert.deepEqual(body.albums.map((a: any) => a.id), ['new'])
+})
+
+test('artist albums: a failing alias lookup degrades to unfiltered albums', async () => {
+  aliasLookupFails = true
+  stubArtistSpotify(artistApi({ albums: [albumRaw('af', 'American Fool'), albumRaw('new', 'Lover')] }))
+  const realErr = console.error
+  console.error = () => {}
+  let res: Response
+  try { res = await app.request('/spotify/artists/5/albums') } finally { console.error = realErr }
+  assert.equal(res.status, 200)
+  assert.deepEqual((await res.json()).albums.map((a: any) => a.id), ['af', 'new'])
 })
 
 test('artist albums: no exact Spotify artist match → 200 with null artist and no albums', async () => {

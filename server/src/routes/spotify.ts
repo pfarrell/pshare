@@ -193,7 +193,18 @@ spotify.get('/artists/:localArtistId/albums', async (c) => {
     }
   }
 
-  const aliasTitles = new Set((await aliasAlbumLookup.titles(localArtistId)).map(normalizeForMatch))
+  // Alias-owned albums are an extra filter; if the lookup fails, show the list unfiltered.
+  const aliasTitles = new Set<string>()
+  if (entry.albums.length > 0) {
+    try {
+      for (const t of await aliasAlbumLookup.titles(localArtistId)) {
+        const key = normalizeForMatch(t)
+        if (key) aliasTitles.add(key)
+      }
+    } catch (err) {
+      console.error('Alias album lookup failed:', err)
+    }
+  }
   const albums = (await withLocalIds(entry.albums))
     .filter((a) => a.localId === null && !aliasTitles.has(normalizeForMatch(a.name)))
   return c.json({
