@@ -55,8 +55,11 @@ const AdminArtist = () => {
         const { artist } = response.data;
         setArtistData(artist);
         setAliasInfo({ alias_of: response.data.alias_of ?? null, aliases: response.data.aliases ?? [] });
-        setOwnAlbumCount(response.data.albums?.length ?? 0);
-        setOwnTrackCount((response.data.albums || []).reduce((sum, a) => sum + (a.track_count ?? 0), 0));
+        // A main's album list includes its aliases' albums; deleting/merging the main doesn't own those.
+        const aliasIds = new Set((response.data.aliases ?? []).map((a) => Number(a.id)));
+        const ownAlbums = (response.data.albums || []).filter((a) => !aliasIds.has(Number(a.artist?.id)));
+        setOwnAlbumCount(ownAlbums.length);
+        setOwnTrackCount(ownAlbums.reduce((sum, a) => sum + (a.track_count ?? 0), 0));
         setName(artist.name || '');
         setImagePath(artist.image_path || '');
         setWikipedia(artist.wikipedia || '');

@@ -650,6 +650,14 @@ describe('Artist page — aliases', () => {
     expect(screen.queryByText(/^as Test Artist/)).not.toBeInTheDocument();
   });
 
+  test('renders for a zero-padded route id like /artist/007', async () => {
+    apiService.getArtist.mockResolvedValue({
+      data: { ...artistData, artist: { ...artistData.artist, id: 7 }, albums: [album(10, 'Own Album', 2000)] },
+    });
+    renderArtist('/artist/007');
+    expect(await screen.findByText('Own Album')).toBeInTheDocument();
+  });
+
   test('renders without alias_of/aliases fields', async () => {
     apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [album(10, 'Own Album', 2000)] } });
     renderArtist();

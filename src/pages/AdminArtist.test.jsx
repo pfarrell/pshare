@@ -229,6 +229,25 @@ describe('AdminArtist — delete confirmation', () => {
     expect(apiService.deleteArtist).not.toHaveBeenCalled();
   });
 
+  test('delete confirmation excludes albums credited to aliases', async () => {
+    apiService.getArtist.mockResolvedValue({
+      data: {
+        artist: { id: 5, name: 'EWF', image_path: null, wikipedia: '', musicbrainz_id: null, mbid_status: null },
+        aliases: [{ id: 9, name: 'Alias' }],
+        albums: [
+          { id: 1, track_count: 10, artist: { id: 5, name: 'EWF' } },
+          { id: 2, track_count: 4, artist: { id: 9, name: 'Alias' } },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    renderAdminArtist();
+    await screen.findByDisplayValue('EWF');
+    await user.click(screen.getByRole('button', { name: 'Delete Artist' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete "EWF" and 1 album, 10 tracks? This cannot be undone.')).toBeInTheDocument();
+  });
+
   test('typing "delete me" and confirming deletes the artist and navigates home', async () => {
     apiService.deleteArtist.mockResolvedValue({});
     const user = userEvent.setup();

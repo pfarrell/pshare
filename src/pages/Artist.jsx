@@ -56,7 +56,7 @@ const Artist = () => {
   );
   // An alias has no page of its own: send it to its main artist (unless ?redirect=no).
   // useFetch keeps the previous id's data until the new fetch starts; only trust data for this id.
-  const dataIsForThisId = String(artistData?.artist?.id) === String(id);
+  const dataIsForThisId = Number(artistData?.artist?.id) === Number(id);
   const aliasOf = dataIsForThisId ? artistData?.alias_of ?? null : null;
   const redirecting = !!aliasOf && searchParams.get('redirect') !== 'no';
   useEffect(() => {
