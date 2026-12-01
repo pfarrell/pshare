@@ -12,7 +12,9 @@ const labelStyle = { fontWeight: 600, marginBottom: '0.5rem' };
 
 // Links aliases from either side. One level only: the server rejects chains
 // with a 400 whose message names the offending artist; we surface it as a toast.
-const ArtistAliasSection = ({ artistId, aliasOf = null, aliases = [], onChanged }) => {
+const ArtistAliasSection = ({ artistId: artistIdProp, aliasOf = null, aliases = [], onChanged }) => {
+  // The route param arrives as a string; the API requires integers.
+  const artistId = Number(artistIdProp);
   const notSelf = (found) => found.filter((a) => String(a.id) !== String(artistId));
   const mainSearch = useEntitySearch('artist-admin', { filterResults: notSelf });
   const aliasSearch = useEntitySearch('artist-admin', { filterResults: notSelf });
@@ -23,11 +25,17 @@ const ArtistAliasSection = ({ artistId, aliasOf = null, aliases = [], onChanged 
   const apply = async (targetId, mainId, search, failMessage) => {
     try {
       await apiService.setArtistAliasOf(targetId, mainId);
-      search?.reset();
-      setOpenPicker(null);
-      await onChanged?.();
     } catch (error) {
       toast.error(getErrorMessage(error, failMessage));
+      return;
+    }
+    search?.reset();
+    setOpenPicker(null);
+    // The save succeeded; a failed refresh must not read as a failed save.
+    try {
+      await onChanged?.();
+    } catch (error) {
+      console.error('Error refreshing aliases:', error);
     }
   };
 
@@ -54,13 +62,13 @@ const ArtistAliasSection = ({ artistId, aliasOf = null, aliases = [], onChanged 
           {openPicker !== 'main' ? (
             <button type="button" className="btn btn-success-strong btn-sm" onClick={() => setOpenPicker('main')}>Set main artist</button>
           ) : (
-          <EntitySearchPicker
-            search={mainSearch}
-            tone="relations"
-            placeholder="Search for the main artist..."
-            renderItem={renderItem}
-            onPick={(item) => apply(artistId, item.id, mainSearch, 'Failed to set alias')}
-          />
+            <EntitySearchPicker
+              search={mainSearch}
+              tone="relations"
+              placeholder="Search for the main artist..."
+              renderItem={renderItem}
+              onPick={(item) => apply(artistId, item.id, mainSearch, 'Failed to set alias')}
+            />
           )}
         </div>
       )}
@@ -81,13 +89,13 @@ const ArtistAliasSection = ({ artistId, aliasOf = null, aliases = [], onChanged 
           {openPicker !== 'alias' ? (
             <button type="button" className="btn btn-success-strong btn-sm" onClick={() => setOpenPicker('alias')}>+ Add alias</button>
           ) : (
-          <EntitySearchPicker
-            search={aliasSearch}
-            tone="relations"
-            placeholder="Search for an artist to add as an alias..."
-            renderItem={renderItem}
-            onPick={(item) => apply(item.id, artistId, aliasSearch, 'Failed to add alias')}
-          />
+            <EntitySearchPicker
+              search={aliasSearch}
+              tone="relations"
+              placeholder="Search for an artist to add as an alias..."
+              renderItem={renderItem}
+              onPick={(item) => apply(item.id, artistId, aliasSearch, 'Failed to add alias')}
+            />
           )}
         </div>
       )}

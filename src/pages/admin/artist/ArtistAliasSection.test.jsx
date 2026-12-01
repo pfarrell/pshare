@@ -65,6 +65,29 @@ describe('ArtistAliasSection', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
+  it('sends a numeric artist id even when artistId is a route-param string', async () => {
+    renderSection({ artistId: '5' });
+    await userEvent.click(screen.getByRole('button', { name: '+ Add alias' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Search for an artist to add as an alias...' }));
+    expect(apiService.setArtistAliasOf).toHaveBeenCalledWith(77, 5);
+  });
+
+  it('sends a numeric artist id on the "Alias of" path with a string artistId', async () => {
+    renderSection({ artistId: '5' });
+    await userEvent.click(screen.getByRole('button', { name: 'Set main artist' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Search for the main artist...' }));
+    expect(apiService.setArtistAliasOf).toHaveBeenCalledWith(5, 77);
+  });
+
+  it('does not toast a failure when the save worked but the refresh failed', async () => {
+    const onChanged = vi.fn().mockRejectedValue(new Error('refresh failed'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderSection({ onChanged, aliasOf: { id: 9, name: 'Main' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('shows the server validation message on a 400', async () => {
     apiService.setArtistAliasOf.mockRejectedValue({
       response: { status: 400, data: { error: 'X has its own aliases and cannot become an alias' } },

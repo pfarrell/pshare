@@ -277,7 +277,7 @@ const AdminArtist = () => {
       </form>
 
       <ArtistAliasSection
-        artistId={id}
+        artistId={Number(id)}
         aliasOf={aliasInfo.alias_of}
         aliases={aliasInfo.aliases}
         onChanged={refreshAliases}
