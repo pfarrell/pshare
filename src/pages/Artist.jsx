@@ -182,12 +182,6 @@ const Artist = () => {
                 <span key={a.id}>
                   {i > 0 && ', '}
                   <Link to={`/artist/${a.id}?redirect=no`} style={{ color: '#3b82f6' }}>{a.name}</Link>
-                  {isAdmin && (
-                    <>
-                      {' '}
-                      <Link to={`/admin/artist/${a.id}`} aria-label={`Edit ${a.name}`} style={{ color: '#3b82f6', fontSize: '0.8rem' }}>edit</Link>
-                    </>
-                  )}
                 </span>
               ))}
             </p>

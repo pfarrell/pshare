@@ -627,12 +627,13 @@ describe('Artist page — aliases', () => {
     expect(screen.queryByRole('link', { name: 'Edit John C' })).not.toBeInTheDocument();
   });
 
-  test('admins get an edit link per alias', async () => {
+  test('admins get no edit link per alias', async () => {
     useAuthStore.setState({ isAdmin: true, isAuthenticated: true });
     apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: null, aliases: aliasList } });
     renderArtist();
-    const edit = await screen.findByRole('link', { name: 'Edit Johnny' });
-    expect(edit).toHaveAttribute('href', '/admin/artist/5');
+    await screen.findByRole('link', { name: 'Johnny' });
+    expect(screen.queryByRole('link', { name: 'Edit Johnny' })).not.toBeInTheDocument();
+    expect(screen.queryByText('edit')).not.toBeInTheDocument();
   });
 
   test('labels alias albums "as <alias name>"', async () => {
