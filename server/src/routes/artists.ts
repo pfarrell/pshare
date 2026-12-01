@@ -125,12 +125,12 @@ export async function fetchRandomArtists(size: number, tagIds: number[] | null) 
             WITH eligible_artist_ids AS (
               SELECT DISTINCT a.id
               FROM artists a
-              INNER JOIN albums al ON al.artist_id = a.id
-                OR al.artist_id IN (SELECT x.id FROM artists x WHERE x.alias_of_artist_id = a.id)
               INNER JOIN artists_tags at ON at.artist_id = a.id
               WHERE at.tag_id IN (${sql.join(tagIds)})
                 AND a.image_path IS NOT NULL
                 AND a.alias_of_artist_id IS NULL
+                AND (EXISTS (SELECT 1 FROM albums al WHERE al.artist_id = a.id)
+                  OR EXISTS (SELECT 1 FROM albums al INNER JOIN artists x ON x.id = al.artist_id WHERE x.alias_of_artist_id = a.id))
             ),
             random_ids AS (
               SELECT id FROM eligible_artist_ids ORDER BY random() LIMIT ${size}
@@ -143,10 +143,10 @@ export async function fetchRandomArtists(size: number, tagIds: number[] | null) 
         WITH eligible_artist_ids AS (
           SELECT DISTINCT a.id
           FROM artists a
-          INNER JOIN albums al ON al.artist_id = a.id
-            OR al.artist_id IN (SELECT x.id FROM artists x WHERE x.alias_of_artist_id = a.id)
           WHERE a.image_path IS NOT NULL
             AND a.alias_of_artist_id IS NULL
+            AND (EXISTS (SELECT 1 FROM albums al WHERE al.artist_id = a.id)
+              OR EXISTS (SELECT 1 FROM albums al INNER JOIN artists x ON x.id = al.artist_id WHERE x.alias_of_artist_id = a.id))
         ),
         random_ids AS (
           SELECT id FROM eligible_artist_ids ORDER BY random() LIMIT ${size}
