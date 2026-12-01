@@ -559,6 +559,27 @@ describe('Artist page — aliases', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/artist/9?from=1'));
   });
 
+  const idAware = () => {
+    const aliasResponse = { ...artistData, artist: { id: 1, name: 'Johnny' }, albums: [], alias_of: { id: 9, name: 'Main' }, aliases: [] };
+    const mainResponse = { ...artistData, artist: { id: 9, name: 'Main' }, albums: [], alias_of: null, aliases: [{ id: 1, name: 'Johnny' }] };
+    apiService.getArtist.mockImplementation((id) => Promise.resolve({ data: String(id) === '1' ? aliasResponse : mainResponse }));
+  };
+
+  test('redirect lands on main exactly once and shows the Redirected-from note', async () => {
+    idAware();
+    renderArtist('/artist/1');
+    await screen.findByText(/Redirected from/);
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/artist\/9\?from=1$/);
+  });
+
+  test('clicking "Alias of Main →" from ?redirect=no lands on /artist/9 without from', async () => {
+    idAware();
+    renderArtist('/artist/1?redirect=no');
+    await userEvent.click(await screen.findByRole('link', { name: 'Alias of Main →' }));
+    await screen.findByRole('heading', { name: 'Main' });
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/artist\/9$/);
+  });
+
   test('?redirect=no shows the alias page with "Alias of Main →"', async () => {
     apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [], alias_of: { id: 9, name: 'Main' }, aliases: [] } });
     renderArtist('/artist/1?redirect=no');

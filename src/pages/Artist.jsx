@@ -55,7 +55,9 @@ const Artist = () => {
     { queueSource: artistData?.artist ? { type: 'artist', id: artistData.artist.id } : undefined, errorLabel: 'Failed to play artist' }
   );
   // An alias has no page of its own: send it to its main artist (unless ?redirect=no).
-  const aliasOf = artistData?.alias_of ?? null;
+  // useFetch keeps the previous id's data until the new fetch starts; only trust data for this id.
+  const dataIsForThisId = String(artistData?.artist?.id) === String(id);
+  const aliasOf = dataIsForThisId ? artistData?.alias_of ?? null : null;
   const redirecting = !!aliasOf && searchParams.get('redirect') !== 'no';
   useEffect(() => {
     if (redirecting) navigate(`/artist/${aliasOf.id}?from=${id}`, { replace: true });
@@ -68,7 +70,7 @@ const Artist = () => {
   const albumSort = useArtistAlbumSortStore((s) => s.sort);
   // #72: what Spotify has for this artist (empty unless this session can play Spotify):
   // albums the library doesn't own, or, for an artist not on Spotify, the tracks they guest on.
-  const { albums: spotifyAlbums, hasOwnReleases: onSpotify, guestTracks } = useSpotifyArtistCatalog(showSpotify ? artistData?.artist?.id ?? null : null);
+  const { albums: spotifyAlbums, hasOwnReleases: onSpotify, guestTracks } = useSpotifyArtistCatalog(showSpotify && !redirecting ? artistData?.artist?.id ?? null : null);
   const { actions: headerActions, shouldIgnore } = useEntityHeaderActions({
     kind: 'artist',
     entity: artistData?.artist ?? null,
@@ -89,7 +91,7 @@ const Artist = () => {
     );
   }
 
-  if (redirecting) {
+  if (redirecting || (artistData?.artist && !dataIsForThisId)) {
     return <Loading message="Loading artist"/>;
   }
 
