@@ -571,3 +571,28 @@ describe('AlbumCard — Go to Artist menu item', () => {
     expect(screen.getByText('🎤 Go to Artist')).toBeInTheDocument();
   });
 });
+
+test('creditAs renders "as X" in place of the artist name', () => {
+  render(
+    <AlbumCard
+      album={album}
+      artist={artist}
+      onClick={vi.fn()}
+      imageUrl="/img/sm/x.jpg"
+      creditAs="Johnny"
+      hideArtist
+    />
+  );
+  expect(screen.getByText('as Johnny')).toBeInTheDocument();
+  expect(screen.queryByText('Test Artist')).not.toBeInTheDocument();
+});
+
+test('creditAs appears in the list-view subtitle', () => {
+  useViewModeStore.setState({ mode: 'list' });
+  render(
+    <AlbumCard album={album} artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" creditAs="Johnny" hideArtist />
+  );
+  expect(screen.getByText(/as Johnny/)).toBeInTheDocument();
+  expect(screen.queryByText(/Test Artist/)).not.toBeInTheDocument();
+  useViewModeStore.setState({ mode: 'card' });
+});

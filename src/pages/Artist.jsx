@@ -1,7 +1,7 @@
 // src/pages/Artist.jsx
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import ImageLightbox from '../components/ImageLightbox';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { apiService } from '../services/api';
 import { getAlbumYear } from '../utils/formatters';
 import { useAuthStore } from '../stores/authStore';
@@ -36,6 +36,7 @@ import { useSummaryRetry } from '../hooks/useSummaryRetry';
 const Artist = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { isAdmin, isAuthenticated } = useAuthStore();
   const addTracks = usePlayerStore((s) => s.addTracks);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -53,6 +54,12 @@ const Artist = () => {
     () => apiService.getRandomScopeTracks('artist', artistData.artist.id).then((response) => response.data.tracks),
     { queueSource: artistData?.artist ? { type: 'artist', id: artistData.artist.id } : undefined, errorLabel: 'Failed to play artist' }
   );
+  // An alias has no page of its own: send it to its main artist (unless ?redirect=no).
+  const aliasOf = artistData?.alias_of ?? null;
+  const redirecting = !!aliasOf && searchParams.get('redirect') !== 'no';
+  useEffect(() => {
+    if (redirecting) navigate(`/artist/${aliasOf.id}?from=${id}`, { replace: true });
+  }, [redirecting, aliasOf?.id, id, navigate]);
   const [showAllSimilar, setShowAllSimilar] = useState(false);
   const isMobile = useIsMobile();
   const [showArtistModal, setShowArtistModal] = useState(false);
@@ -82,11 +89,18 @@ const Artist = () => {
     );
   }
 
+  if (redirecting) {
+    return <Loading message="Loading artist"/>;
+  }
+
   if (error || !artistData || !artistData.artist) {
     return <PageError message={error ? 'Failed to load artist' : 'Artist not found'} />;
   }
 
   const { artist, albums, singles, appears_on, performances, related_artists, members, group_albums, similar_artists } = artistData;
+  const aliases = Array.isArray(artistData.aliases) ? artistData.aliases : [];
+  const aliasIds = new Set(aliases.map((a) => a.id));
+  const fromAlias = aliases.find((a) => String(a.id) === searchParams.get('from'));
   const releaseOrder = mergeArtistAlbums(albums, spotifyAlbums);
   const mergedAlbums = albumSort === 'added' ? sortByRecentlyAdded(releaseOrder) : releaseOrder;
 
@@ -145,6 +159,37 @@ const Artist = () => {
             heading="About this artist"
             summary={summary}
           />
+
+          {fromAlias && (
+            <p style={{ fontSize: '0.95rem', margin: '0.5rem 0 0 0', color: 'var(--color-text-muted)' }}>
+              (Redirected from{' '}
+              <Link to={`/artist/${fromAlias.id}?redirect=no`} style={{ color: '#3b82f6' }}>{fromAlias.name}</Link>)
+            </p>
+          )}
+
+          {aliasOf && (
+            <p style={{ fontSize: '0.95rem', margin: '0.5rem 0 0 0', color: 'var(--color-text-muted)' }}>
+              <Link to={`/artist/${aliasOf.id}`} style={{ color: '#3b82f6' }}>Alias of {aliasOf.name} →</Link>
+            </p>
+          )}
+
+          {aliases.length > 0 && (
+            <p style={{ fontSize: '0.95rem', margin: '0.5rem 0 0 0', color: 'var(--color-text-muted)' }}>
+              Also recorded as:{' '}
+              {aliases.map((a, i) => (
+                <span key={a.id}>
+                  {i > 0 && ', '}
+                  <Link to={`/artist/${a.id}?redirect=no`} style={{ color: '#3b82f6' }}>{a.name}</Link>
+                  {isAdmin && (
+                    <>
+                      {' '}
+                      <Link to={`/admin/artist/${a.id}`} aria-label={`Edit ${a.name}`} style={{ color: '#3b82f6', fontSize: '0.8rem' }}>edit</Link>
+                    </>
+                  )}
+                </span>
+              ))}
+            </p>
+          )}
 
           {members && members.length > 0 && (
             <p style={{ fontSize: '0.95rem', margin: '0.5rem 0 0 0', color: 'var(--color-text-muted)' }}>
@@ -263,7 +308,8 @@ const Artist = () => {
                       artist={album.artist}
                       imageUrl={apiService.getImageUrl(album.image_path, 'album_small')}
                       onClick={handleAlbumClick}
-                      hideArtist={album.artist?.id === artist.id}
+                      hideArtist={album.artist?.id === artist.id || aliasIds.has(album.artist?.id)}
+                      creditAs={aliasIds.has(album.artist?.id) ? album.artist.name : undefined}
                     />
                   )}
                 </Fragment>
