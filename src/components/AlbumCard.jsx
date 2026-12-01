@@ -74,12 +74,12 @@ const AlbumCard = ({ album, artist, onClick, imageUrl, hideArtist = false, credi
           </>
         )}
         actions={[
-          isAdmin && { key: 'edit', icon: '✎', label: 'Edit', onClick: () => navigate(`/admin/album/${album.id}`) },
           { key: 'play-next', icon: '⏭', label: 'Play Next', onClick: queue.playNext },
           { key: 'add-queue', icon: '➕', label: 'Add to Queue', onClick: queue.addToQueue },
           showGoToArtist && { key: 'artist', icon: '🎤', label: 'Go to Artist', onClick: () => navigate(`/artist/${artist.id}`) },
           isAuthenticated && { key: 'collection', icon: '▣', label: 'Add to Collection', onClick: () => setShowCollectionModal(true) },
           isAuthenticated && { key: 'favorite', icon: favorite.icon, label: favorite.label, onClick: favorite.toggle },
+          isAdmin && { key: 'edit', icon: '✎', label: 'Edit', onClick: () => navigate(`/admin/album/${album.id}`) },
         ]}
         shouldIgnore={() => !isAuthenticated && !showGoToArtist}
         menuTestId="album-card-menu-backdrop"

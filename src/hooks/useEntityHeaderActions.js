@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useFavoriteToggle } from './useFavoriteToggle';
 import { shareLink } from '../utils/shareLink';
 
-// The Edit / Favorite / Overtone / Share action list shared by an entity
+// The Favorite / Overtone / Share / Edit action list shared by an entity
 // page's PlayActionsMenu overflow and its header long-press ContextMenu.
 export const useEntityHeaderActions = ({
   kind,
@@ -19,12 +19,12 @@ export const useEntityHeaderActions = ({
   const favorite = useFavoriteToggle(kind, entity, favoriteExtras);
 
   const actions = entity ? [
-    canEdit && { key: 'edit', icon: '✎', label: 'Edit', onClick: () => navigate(`/admin/${kind}/${entity.id}`) },
     ...extras,
     isAuthenticated && { key: 'favorite', icon: favorite.icon, label: favorite.label, onClick: favorite.toggle },
     overtoneAction,
     ...afterFavorite,
     isAuthenticated && share && { key: 'share', icon: '📤', label: 'Share', onClick: () => shareLink(share) },
+    canEdit && { key: 'edit', icon: '✎', label: 'Edit', onClick: () => navigate(`/admin/${kind}/${entity.id}`) },
   ].filter(Boolean) : [];
 
   // Every account-gated item is hidden when logged out, so unless Overtone

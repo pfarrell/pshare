@@ -223,7 +223,6 @@ const Track = forwardRef(({ track, index, trackCount, includeMeta = false, showA
     track.album?.id && !onThisAlbum && { key: 'album', icon: '💿', label: 'Go to Album', onClick: handleGoToAlbum },
     track.artist?.id && !onThisArtist && { key: 'artist', icon: '🎤', label: 'Go to Artist', onClick: handleGoToArtist },
     showMakeSingle && track.album?.id && track.album.title !== '_Singles' && { key: 'single', icon: '🎵', label: 'Make Single', onClick: handleMakeSingle },
-    showEdit && { key: 'edit', icon: '✏️', label: 'Edit', onClick: handleEdit },
     isAuthenticated && { key: 'playlist', icon: '📋', label: 'Add to Playlist', onClick: handleAddToPlaylist },
     isAuthenticated && { key: 'notes', icon: '📝', label: 'Notes', onClick: handleShowNotes },
     isAuthenticated && {
@@ -235,6 +234,7 @@ const Track = forwardRef(({ track, index, trackCount, includeMeta = false, showA
     downloadsEnabled && isAuthenticated && track.download_url && !isMobile && { key: 'download', icon: '⬇', label: 'Download', onClick: handleDownload },
     isAuthenticated && { key: 'share', icon: '📤', label: 'Share', onClick: handleShare },
     isAuthenticated && getStoredJukeboxToken() && { key: 'jukebox', icon: '🎉', label: 'Send to Jukebox', onClick: handleSendToJukebox },
+    showEdit && { key: 'edit', icon: '✏️', label: 'Edit', onClick: handleEdit },
   ];
 
   const overlays = (

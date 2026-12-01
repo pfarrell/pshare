@@ -402,6 +402,7 @@ describe('Album page — header context menu', () => {
     fireEvent.contextMenu(screen.getByText('Test Album').closest('.media-page-header'));
 
     expect(screen.getByText('✎ Edit')).toBeInTheDocument();
+    expect(screen.getByText('✎ Edit').parentElement.lastElementChild).toBe(screen.getByText('✎ Edit'));
   });
 
   test('Edit is absent for a non-admin', async () => {

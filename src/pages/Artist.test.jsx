@@ -329,6 +329,7 @@ describe('Artist page — header context menu', () => {
     fireEvent.contextMenu(screen.getByText('Test Artist').closest('.media-page-header'));
 
     expect(screen.getByText('✎ Edit')).toBeInTheDocument();
+    expect(screen.getByText('✎ Edit').parentElement.lastElementChild).toBe(screen.getByText('✎ Edit'));
   });
 
   test('Edit is absent for a non-admin', async () => {

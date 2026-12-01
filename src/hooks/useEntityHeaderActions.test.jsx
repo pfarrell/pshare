@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 describe('useEntityHeaderActions', () => {
-  test('orders Edit, extras, Favorite, Overtone, afterFavorite, Share', () => {
+  test('orders extras, Favorite, Overtone, afterFavorite, Share, Edit (last)', () => {
     const { result } = renderHook(() => useEntityHeaderActions({
       kind: 'album',
       entity: { id: 7, title: 'T' },
@@ -25,7 +25,7 @@ describe('useEntityHeaderActions', () => {
       extras: [{ key: 'collection', icon: '▣', label: 'Add to Collection', onClick: vi.fn() }, false],
       afterFavorite: [{ key: 'download', icon: '⬇', label: 'Download', onClick: vi.fn() }],
     }), { wrapper });
-    expect(result.current.actions.map((a) => a.key)).toEqual(['edit', 'collection', 'favorite', 'overtone', 'download', 'share']);
+    expect(result.current.actions.map((a) => a.key)).toEqual(['collection', 'favorite', 'overtone', 'download', 'share', 'edit']);
     result.current.actions.find((a) => a.key === 'share').onClick();
     expect(shareLink).toHaveBeenCalledWith({ title: 'T', text: 'T by A' });
   });

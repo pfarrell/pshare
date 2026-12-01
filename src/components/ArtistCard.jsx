@@ -35,8 +35,8 @@ const ArtistCard = ({ artist, onClick, imageUrl }) => {
         <p style={{ fontSize: '0.7rem', color: 'var(--color-text-faint)', margin: '0.125rem 0 0 0' }}>{albumCount}</p>
       )}
       actions={[
-        isAdmin && { key: 'edit', icon: '✎', label: 'Edit', onClick: () => navigate(`/admin/artist/${artist.id}`) },
         isAuthenticated && { key: 'favorite', icon: favorite.icon, label: favorite.label, onClick: favorite.toggle },
+        isAdmin && { key: 'edit', icon: '✎', label: 'Edit', onClick: () => navigate(`/admin/artist/${artist.id}`) },
       ]}
       menuTestId="artist-card-menu-backdrop"
     />

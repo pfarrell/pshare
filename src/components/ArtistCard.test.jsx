@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { useNavigate } from 'react-router-dom';
 import ArtistCard from './ArtistCard';
 import { useAuthStore } from '../stores/authStore';
@@ -139,7 +139,29 @@ describe('ArtistCard — Edit menu item', () => {
     useAuthStore.setState({ isAuthenticated: true, isAdmin: true });
     render(<ArtistCard artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" />);
     fireEvent.contextMenu(screen.getByText('Test Artist').closest('.artist-card'));
+    expect(screen.getByText('✎ Edit').parentElement.lastElementChild).toBe(screen.getByText('✎ Edit'));
     fireEvent.click(screen.getByText('✎ Edit'));
+    expect(navigate).toHaveBeenCalledWith('/admin/artist/1');
+  });
+
+  test('mobile: a long-press on the row opens the menu with Edit last, navigating to the admin page', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
+    const navigate = vi.fn();
+    useNavigate.mockReturnValue(navigate);
+    useAuthStore.setState({ isAuthenticated: true, isAdmin: true });
+    vi.useFakeTimers();
+    try {
+      render(<ArtistCard artist={artist} onClick={vi.fn()} imageUrl="/img/sm/x.jpg" />);
+      fireEvent.touchStart(screen.getByText('Test Artist').closest('.result-row'), { touches: [{ clientX: 10, clientY: 10 }] });
+      act(() => { vi.advanceTimersByTime(500); });
+      const edit = screen.getByText('✎ Edit');
+      expect(edit.parentElement.lastElementChild).toBe(edit);
+      // Let ContextMenu's just-opened guard lapse, as a real deliberate tap would.
+      act(() => { vi.advanceTimersByTime(1000); });
+      fireEvent.click(edit);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(navigate).toHaveBeenCalledWith('/admin/artist/1');
   });
 });
