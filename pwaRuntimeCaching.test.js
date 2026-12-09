@@ -15,6 +15,7 @@ describe('PWA runtime caching', () => {
       'https://patf.com/pshare/api/auth/me',
     ]) {
       const rule = ruleFor(url)
+      expect(rule, url).toBeDefined()
       expect(rule.handler, url).toBe('NetworkFirst')
       expect(rule.options?.networkTimeoutSeconds, url).toBeUndefined()
     }
@@ -27,7 +28,9 @@ describe('PWA runtime caching', () => {
       'https://patf.com/pshare/api/auth/spotify/token',
       'https://patf.com/pshare/api/auth/spotify/status',
     ]) {
-      expect(ruleFor(url).handler, url).toBe('NetworkOnly')
+      const rule = ruleFor(url)
+      expect(rule, url).toBeDefined()
+      expect(rule.handler, url).toBe('NetworkOnly')
     }
   })
 
