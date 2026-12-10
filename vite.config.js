@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { runtimeCaching } from './pwaRuntimeCaching.js'
 
 // https://vitejs.dev/config/
 // Dev ports. Each fugue worktree gets its own in .env.local (rendered from
@@ -61,29 +62,8 @@ export default defineConfig({
         // install, including the iOS phones that never mount the visualizer.
         globIgnores: ['images/**', 'assets/visualizer-*.js'],
         navigateFallback: '/pshare/app/index.html',
-        runtimeCaching: [
-          {
-            urlPattern: /\/pshare\/stream\//,
-            handler: 'NetworkOnly',
-          },
-          {
-            // Admin endpoints are all live, mutable state (upload queue polling,
-            // logs, search) for a single admin user — never serve them stale.
-            urlPattern: /\/pshare\/api\/admin\//,
-            handler: 'NetworkOnly',
-          },
-          {
-            // Spotify access tokens expire hourly and connection status changes
-            // on the OAuth redirect — a cached answer is wrong. Must stay ahead
-            // of the generic /pshare/api/ rule below (first match wins).
-            urlPattern: /\/pshare\/api\/auth\/spotify\//,
-            handler: 'NetworkOnly',
-          },
-          {
-            urlPattern: /\/pshare\/api\//,
-            handler: 'StaleWhileRevalidate',
-          },
-        ],
+        // See pwaRuntimeCaching.js for the per-route policy.
+        runtimeCaching,
       },
     }),
   ],
