@@ -9,4 +9,5 @@ Type=oneshot
 ExecStart=/usr/local/bin/mbslave sync
 # Reads mbslave.conf (token lives there, root-only, not in git).
 WorkingDirectory=/etc/mbslave
+TimeoutStartSec=2h
 SyslogIdentifier=mbslave-sync

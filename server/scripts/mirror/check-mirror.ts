@@ -30,7 +30,7 @@ async function main() {
   try {
     await client.query('SET default_transaction_read_only = on')
     const present = await client.query<{ table_name: string }>(
-      `SELECT table_name FROM information_schema.tables WHERE table_schema = $1`,
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`,
       [schema]
     )
     const existing = new Set(present.rows.map((r) => r.table_name))
