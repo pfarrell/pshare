@@ -4,6 +4,9 @@
 // official `genre` and `genre_alias` tables (aliases map to the canonical
 // genre name). Idempotent; a second run changes nothing.
 //
+// Newly captured tags default to is_genre=false (tag capture is unchanged), so
+// re-run this after every backfill-mb-tags / mirror refresh.
+//
 // Usage: tsx scripts/mark-mb-genres.ts [--dry-run]
 //   --dry-run  print what would change, write nothing
 
@@ -23,7 +26,7 @@ async function main() {
     throw new Error('The mirror has no genre rows — load them before running this (nothing changed)')
   }
   const byId = new Map(genreRows.map(g => [g.id, g.name]))
-  const aliasRows = await mbDb.selectFrom('genre_alias').select(['genre', 'name']).execute()
+  const aliasRows = await mbDb.selectFrom('genre_alias').select(['genre', 'name']).orderBy('id').execute()
   const aliases = aliasRows
     .filter(a => byId.has(a.genre))
     .map(a => ({ name: a.name, genre: byId.get(a.genre)! }))

@@ -287,7 +287,8 @@ router.get('/album/:id/mb-tags', async (c) => {
 
 // GET /admin/album/:id/genres — read-only derived genres (album_genres view)
 router.get('/album/:id/genres', async (c) => {
-  const id = parseInt(c.req.param('id'))
+  const raw = c.req.param('id')
+  const id = /^\d+$/.test(raw) ? parseInt(raw) : NaN
   if (!Number.isInteger(id)) return c.json({ error: 'Invalid album id' }, 400)
   return c.json({ genres: await getAlbumGenres(id) })
 })

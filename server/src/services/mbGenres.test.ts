@@ -43,3 +43,8 @@ test('applyGenreMarks writes the plan', async () => {
     await db.deleteFrom('mb_tags').where('id', '=', row.id).execute()
   }
 })
+
+test('an alias shared by two genres maps to the first one', () => {
+  const m: MirrorGenres = { genres: ['a', 'b'], aliases: [{ name: 'x', genre: 'a' }, { name: 'x', genre: 'b' }] }
+  assert.deepEqual(planGenreMarks([tag(1, 'x')], m).map(c => c.genre_name), ['a'])
+})

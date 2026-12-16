@@ -31,7 +31,8 @@ export interface GenreChange {
 /** name (lowercased) -> canonical genre name. A canonical name beats an alias. */
 export function buildGenreLookup(mirror: MirrorGenres): Map<string, string> {
   const lookup = new Map<string, string>()
-  for (const a of mirror.aliases) lookup.set(a.name.toLowerCase(), a.genre)
+  // first alias wins, so the mapping doesn't flip with row order
+  for (const a of mirror.aliases) if (!lookup.has(a.name.toLowerCase())) lookup.set(a.name.toLowerCase(), a.genre)
   for (const g of mirror.genres) lookup.set(g.toLowerCase(), g)
   return lookup
 }

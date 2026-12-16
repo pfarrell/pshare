@@ -107,3 +107,8 @@ test('GET /album/:id/genres returns the derived genres with their source', async
     await db.deleteFrom('mb_tags').where('id', '=', t.id).execute()
   }
 })
+
+test('GET /album/:id/genres rejects a non-numeric id', async () => {
+  const res = await app.request('/album/12abc/genres')
+  assert.equal(res.status, 400)
+})
