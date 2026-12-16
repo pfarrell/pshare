@@ -220,6 +220,7 @@ export const apiService = {
   getTrackAdminDetail: (id) => api.get(`/admin/track/${id}`),
   addTrackCollaborator: (trackId, artistId, role) => api.post(`/admin/track/${trackId}/collaborators`, { artist_id: artistId, role }),
   removeTrackCollaborator: (trackId, collaboratorId) => api.delete(`/admin/track/${trackId}/collaborators/${collaboratorId}`),
+  updateTrackPopularity: (trackId, manual) => api.put(`/admin/track/${trackId}/popularity`, { manual }),
   updateTrackRecordingMbid: (trackId, musicbrainzRecordingId) => api.put(`/admin/track/${trackId}/recording-mbid`, { musicbrainz_recording_id: musicbrainzRecordingId }),
   getTrackMusicbrainzPreview: (trackId) => api.get(`/admin/track/${trackId}/musicbrainz-preview`),
   moveAlbumToArtist: (id, target_artist_id) => api.post(`/admin/album/${id}/move-to-artist`, { target_artist_id }),
@@ -315,6 +316,8 @@ export const apiService = {
     const path = type === 'artist' ? `/artist/${id}/tracks/random` : `/collection/${id}/tracks/random`;
     return api.post(path, { limit, excludeTrackIds });
   },
+
+  getTopArtistTracks: (id) => api.get(`/artist/${id}/tracks/top`),
 
   // Favorites
   getFavorites: (kind = null) => api.get(`/favorites${qs({ kind })}`),

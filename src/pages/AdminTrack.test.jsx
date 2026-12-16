@@ -10,6 +10,7 @@ vi.mock('../services/api', () => ({
     getTrackAdminDetail: vi.fn(),
     updateTrack: vi.fn(),
     updateTrackRecordingMbid: vi.fn(),
+    updateTrackPopularity: vi.fn(),
     addTrackCollaborator: vi.fn(),
     removeTrackCollaborator: vi.fn(),
     searchAdminArtists: vi.fn(),
@@ -70,6 +71,48 @@ describe('AdminTrack', () => {
     renderPage();
     expect(await screen.findByText('/music/artist/album/track.mp3')).toBeInTheDocument();
     expect(screen.getByText('abc123')).toBeInTheDocument();
+  });
+
+  it('shows the ListenBrainz listen count and fetch date', async () => {
+    apiService.getTrackAdminDetail.mockResolvedValue({
+      data: { ...mockDetail, popularity: { track_id: 1, manual: null, listenbrainz_listen_count: 12345, listenbrainz_fetched_at: '2026-03-04T12:00:00Z' } },
+    });
+    renderPage();
+    expect(await screen.findByText(/12,345/)).toBeInTheDocument();
+    expect(screen.getByText(/fetched/)).toBeInTheDocument();
+  });
+
+  it('shows "not fetched" and Auto selected when there is no popularity data', async () => {
+    renderPage();
+    expect(await screen.findByText('not fetched')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('saves the Popular control immediately, without the form Save', async () => {
+    apiService.updateTrackPopularity.mockImplementation((_id, manual) => Promise.resolve({ data: { track_id: 1, manual } }));
+    renderPage();
+    await screen.findByDisplayValue('Test Track');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Popular' }));
+    await waitFor(() => expect(apiService.updateTrackPopularity).toHaveBeenLastCalledWith('1', true));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Popular' })).toHaveAttribute('aria-checked', 'true'));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Not popular' }));
+    await waitFor(() => expect(apiService.updateTrackPopularity).toHaveBeenLastCalledWith('1', false));
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Auto' }));
+    await waitFor(() => expect(apiService.updateTrackPopularity).toHaveBeenLastCalledWith('1', null));
+    expect(apiService.updateTrack).not.toHaveBeenCalled();
+  });
+
+  it('keeps the previous selection when saving popularity fails', async () => {
+    apiService.updateTrackPopularity.mockRejectedValue({ response: { data: { error: 'nope' } } });
+    renderPage();
+    await screen.findByDisplayValue('Test Track');
+    fireEvent.click(screen.getByRole('radio', { name: 'Popular' }));
+    await waitFor(() => expect(apiService.updateTrackPopularity).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Popular' })).not.toBeDisabled());
+    expect(screen.getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('adds a collaborator immediately (not batched with Save)', async () => {

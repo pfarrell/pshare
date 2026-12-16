@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import type { Context } from 'hono'
 import { db } from '../db/database.js'
 import { getArtistSummary, withDeadline } from '../services/wikipedia.js'
 import { streamBase } from '../db/streamUrl.js'
@@ -8,6 +9,7 @@ import { resolveProfileTagIds } from '../services/profileFilter.js'
 import { requireAuth } from '../middleware/auth.js'
 import type { Variables } from '../types.js'
 import { aliasesOf, aliasOf, artistIdsWithAliases } from '../services/artistAliases.js'
+import { popularTracksForArtist, hasPopularTracks } from '../services/trackPopularity.js'
 
 // Minimum similarity score to include in similar_artists response (0–1 scale).
 // Adjust this constant to tune how many similar artists appear on artist pages.
@@ -402,8 +404,9 @@ artists.get('/:id', async (c) => {
   }))
 
   const summary = await summaryPromise
+  const has_popular_tracks = await hasPopularTracks(artist.id)
 
-  return c.json({ artist, summary: summary ?? {}, albums: filteredAlbums, singles, appears_on, performances, related_artists, members, group_albums, similar_artists, alias_of, aliases })
+  return c.json({ artist, has_popular_tracks, summary: summary ?? {}, albums: filteredAlbums, singles, appears_on, performances, related_artists, members, group_albums, similar_artists, alias_of, aliases })
 })
 
 // POST /artist/:id/tracks/random — powers Shuffle Artist playback mode. Returns a random
@@ -446,7 +449,14 @@ artists.post('/:id/tracks/random', async (c) => {
     LIMIT ${limit}
   `.execute(db)
 
-  const tracks = rows.rows.map((t: any) => ({
+  const tracks = rows.rows.map((t: any) => toTrackJson(c, t))
+
+  return c.json({ tracks })
+})
+
+// Track object in the shape GET /album/:id returns, from a row with the album/artist joins above.
+function toTrackJson(c: Context, t: any) {
+  return {
     id: t.id,
     title: t.title,
     track_number: t.track_number,
@@ -456,9 +466,19 @@ artists.post('/:id/tracks/random', async (c) => {
     image_path: t.album_image_path,
     url: `${streamBase(c)}/stream/${t.id}`,
     download_url: `${streamBase(c)}/download/${t.id}`,
-  }))
+  }
+}
 
-  return c.json({ tracks })
+// GET /artist/:id/tracks/top — the artist's popular approved tracks (see
+// services/trackPopularity.ts for the rule): admin-flagged first, then by
+// ListenBrainz listen count, one copy per recording. Alias-aware like /tracks/random.
+artists.get('/:id/tracks/top', async (c) => {
+  const artistId = parseInt(c.req.param('id'))
+  if (!Number.isInteger(artistId)) return c.json({ error: 'Not found' }, 404)
+  const artist = await db.selectFrom('artists').select('id').where('id', '=', artistId).executeTakeFirst()
+  if (!artist) return c.json({ error: 'Not found' }, 404)
+  const rows = await popularTracksForArtist(artistId)
+  return c.json({ tracks: rows.map((t) => toTrackJson(c, t)) })
 })
 
 export default artists

@@ -54,6 +54,12 @@ const Artist = () => {
     () => apiService.getRandomScopeTracks('artist', artistData.artist.id).then((response) => response.data.tracks),
     { queueSource: artistData?.artist ? { type: 'artist', id: artistData.artist.id } : undefined, errorLabel: 'Failed to play artist' }
   );
+  // "Play Top Songs": the artist's popular tracks. Same play behaviour as Play, but no
+  // queueSource, so it doesn't turn on artist-scope shuffle top-ups.
+  const topQueue = useQueueActions(
+    () => apiService.getTopArtistTracks(artistData.artist.id).then((response) => response.data.tracks),
+    { errorLabel: 'Failed to play top songs' }
+  );
   // An alias has no page of its own: send it to its main artist (unless ?redirect=no).
   // useFetch keeps the previous id's data until the new fetch starts; only trust data for this id.
   const dataIsForThisId = Number(artistData?.artist?.id) === Number(id);
@@ -151,7 +157,9 @@ const Artist = () => {
                 onPlayNext={queue.playNext}
                 onAddToQueue={queue.addToQueue}
                 disabled={queue.loading}
-                overflowActions={headerActions}
+                overflowActions={artistData.has_popular_tracks
+                  ? [{ key: 'play-top', icon: '⭐', label: 'Play Top Songs', onClick: topQueue.play }, ...headerActions]
+                  : headerActions}
               />
               {overtoneModal}
             </div>
