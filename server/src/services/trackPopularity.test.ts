@@ -224,3 +224,31 @@ test('PUT /admin/track/:id/popularity sets, flips and clears the manual flag; va
   const detail = await (await app.request(`/admin/track/${t.id}`)).json() as any
   assert.equal(detail.popularity.manual, null)
 })
+
+test('tracks credited to another artist on a collaborator album do not raise this artist\'s max', async () => {
+  const a = await createArtist('collab-a'); const b = await createArtist('collab-b')
+  const bAl = await createAlbum('collab-b-al', b.id)
+  await db.insertInto('artist_albums').values({ artist_id: a.id, album_id: bAl.id, role: 'collaborator', order: 1 } as any).execute()
+  const aAl = await createAlbum('collab-a-al', a.id)
+  const mine = await createTrack('collab-mine', aAl.id, a.id)
+  const theirs = await createTrack('collab-theirs', bAl.id, b.id)
+  await setPop(mine.id, null, 20000); await setPop(theirs.id, null, 1000000)
+  assert.deepEqual((await popularTracksForArtist(a.id)).map((r) => r.id), [mine.id])
+})
+
+test('a flagged copy that loses the dedupe still sorts the surviving copy as flagged', async () => {
+  const ar = await createArtist('flagsurv-ar')
+  const studio = await createAlbum('flagsurv-studio', ar.id); const comp = await createAlbum('flagsurv-comp', ar.id)
+  await db.updateTable('albums').set({ is_compilation: true }).where('id', '=', comp.id).execute()
+  const mf = await createMediaFile('flagsurv-mf')
+  const big = await createTrack('flagsurv-big', studio.id, ar.id)
+  const studioCopy = await createTrack('flagsurv-studio-copy', studio.id, ar.id, mf.id)
+  const compCopy = await createTrack('flagsurv-comp-copy', comp.id, ar.id, mf.id)
+  await setPop(big.id, null, 1000); await setPop(studioCopy.id, null, 300); await setPop(compCopy.id, true, null)
+  assert.deepEqual((await popularTracksForArtist(ar.id)).map((r) => r.id), [studioCopy.id, big.id])
+})
+
+test('hasPopularTracks returns false instead of throwing when the lookup fails', async () => {
+  assert.equal(await hasPopularTracks(1, async () => { throw new Error('relation "track_popularity" does not exist') }), false)
+  assert.equal(await hasPopularTracks(1, async () => [1]), true)
+})

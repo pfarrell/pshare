@@ -131,10 +131,24 @@ export async function popularTracksForArtist(artistId: number): Promise<PopularT
             UNION
             SELECT album_id FROM artist_albums WHERE artist_id IN (${sql.join(ids)}) AND role = 'collaborator'
           )
+      -- Counts were fetched under each credited artist's own MBID, so only tracks credited to
+      -- this artist (or an alias) count; a collaborator album's other-artist tracks must not
+      -- raise this artist's max.
+      AND COALESCE(t.artist_id, al.artist_id) IN (${sql.join(ids)})
   `.execute(db)
   return selectPopularTracks(rows.rows)
 }
 
-export async function hasPopularTracks(artistId: number): Promise<boolean> {
-  return (await popularTracksForArtist(artistId)).length > 0
+// Never throws: this feeds the artist page, which must still load if the popularity
+// lookup fails (e.g. a backend deployed before migration 070 ran).
+export async function hasPopularTracks(
+  artistId: number,
+  load: (id: number) => Promise<unknown[]> = popularTracksForArtist,
+): Promise<boolean> {
+  try {
+    return (await load(artistId)).length > 0
+  } catch (err) {
+    console.warn(`hasPopularTracks failed for artist ${artistId}: ${(err as Error).message}`)
+    return false
+  }
 }
