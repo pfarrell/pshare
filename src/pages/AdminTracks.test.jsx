@@ -70,6 +70,17 @@ describe('AdminTracks list', () => {
   });
 });
 
+describe('AdminTracks selection', () => {
+  test('changing a filter clears the selection', async () => {
+    renderPage();
+    await screen.findByText('Song 1');
+    await userEvent.click(screen.getByLabelText('Select all on this page'));
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText('Missing title'));
+    await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
+  });
+});
+
 describe('AdminTracks refresh from MusicBrainz', () => {
   const previewData = {
     items: [

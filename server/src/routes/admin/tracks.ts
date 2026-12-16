@@ -308,7 +308,7 @@ router.delete('/track/:id', async (c) => {
 // ---- Admin track search + bulk edit (#82) ----
 
 const flag = (v: string | undefined) => v === 'true' || v === '1'
-const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 2147483647
 
 // Validated, de-duplicated id list, or an error message.
 function parseTrackIds(v: unknown): { ids: number[] } | { error: string } {

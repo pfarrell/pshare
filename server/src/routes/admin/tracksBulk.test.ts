@@ -319,3 +319,26 @@ test('POST /tracks/bulk-update rejects bad input', async () => {
   assert.equal((await json('/tracks/bulk-update', { trackIds: [t.id], albumId: 2147483000 })).status, 404)
   assert.equal((await getTrack(t.id)).artist_id, a.id)
 })
+
+test('apply treats a formatted stored track number as unchanged, and a null number as no change', async () => {
+  const a = await createArtist('tn-artist')
+  const album = await createAlbum('tn-album', a.id)
+  const t = await createTrack('tn-t', album.id, a.id)
+  await db.updateTable('tracks').set({ track_number: '01' }).where('id', '=', t.id).execute()
+  const res = await applyMusicbrainzRefresh([{ trackId: t.id, trackNumber: 1 }])
+  assert.deepEqual(res.unchanged, [t.id])
+  assert.equal((await getTrack(t.id)).track_number, '01')
+  assert.deepEqual((await applyMusicbrainzRefresh([{ trackId: t.id, trackNumber: null }])).unchanged, [t.id])
+})
+
+test('bulk routes reject more than 500 ids and out-of-range ids', async () => {
+  const many = Array.from({ length: 501 }, (_, i) => i + 1)
+  assert.equal((await json('/tracks/musicbrainz-preview', { trackIds: many })).status, 400)
+  assert.equal((await json('/tracks/bulk-update', { trackIds: many, artistId: 1 })).status, 400)
+  assert.equal((await json('/tracks/bulk-update', { trackIds: [99999999999], artistId: 1 })).status, 400)
+  assert.equal((await json('/tracks/bulk-update', { trackIds: [1], artistId: 99999999999 })).status, 400)
+})
+
+test('GET /tracks missingArtist also matches an artist row with a null-safe blank name', async () => {
+  assert.deepEqual(await list('&missingArtist=true&hasMbid=false'), ids(tNoArtist, tOrphan, tBlankArtist))
+})

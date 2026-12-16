@@ -51,7 +51,7 @@ export async function listAdminTracks(filters: TrackFilters, exec: Exec = db) {
   }
   if (filters.missingArtist) {
     // null artist_id, an artist_id pointing at no row (no FK), or a blank name
-    q = q.where(sql<boolean>`(artists.id IS NULL OR btrim(artists.name) = '')`)
+    q = q.where(sql<boolean>`(artists.id IS NULL OR COALESCE(btrim(artists.name), '') = '')`)
   }
   if (filters.various) {
     q = q.where(sql<boolean>`artists.name ~* ${VARIOUS_ARTISTS_PATTERN}`)
@@ -194,6 +194,9 @@ export async function applyMusicbrainzRefresh(items: ApplyItem[]): Promise<Apply
     const result: ApplyResult = { updated: [], unchanged: [], notFound: [], createdArtists: [] }
     // one resolution per distinct artist within the batch
     const artistCache = new Map<string, number>()
+    // artists has no unique key on name/mbid: serialize concurrent applies so
+    // two of them can't both create the same new artist.
+    await sql`SELECT pg_advisory_xact_lock(8200082)`.execute(trx)
 
     const resolveArtist = async (a: { name: string; mbid?: string | null }): Promise<number> => {
       const cacheKey = a.mbid ? `mbid:${a.mbid}` : `name:${normalizeForMatch(a.name)}`
@@ -228,7 +231,8 @@ export async function applyMusicbrainzRefresh(items: ApplyItem[]): Promise<Apply
 
       const set: { title?: string; track_number?: string; artist_id?: number } = {}
       if (item.title !== undefined && item.title !== current.title) set.title = item.title
-      if (item.trackNumber != null && String(item.trackNumber) !== current.track_number) {
+      // numeric compare: stored "01" or "1/12" must not count as a change from 1
+      if (item.trackNumber != null && parseInt(current.track_number ?? '', 10) !== item.trackNumber) {
         set.track_number = String(item.trackNumber)
       }
       if (item.artist) {

@@ -28,6 +28,12 @@ const cardStyle = {
 const cell = { padding: '0.4rem 0.5rem', textAlign: 'left', verticalAlign: 'top', borderBottom: '1px solid var(--color-border)' };
 const scrollBox = { overflowX: 'auto', maxWidth: '100%' };
 
+// Numeric compare so a stored "01" or "1/12" isn't a change from 1.
+const numberChanged = (current, proposed) =>
+  proposed.trackNumber != null && parseInt(current.trackNumber ?? '', 10) !== proposed.trackNumber;
+
+const MAX_SELECTION = 500;
+
 // What Apply would change for one preview row, as the request item (only
 // fields that differ) — null when nothing differs.
 const changesFor = (row) => {
@@ -35,7 +41,7 @@ const changesFor = (row) => {
   const item = { trackId: row.trackId };
   let changed = false;
   if (proposed.title && proposed.title !== current.title) { item.title = proposed.title; changed = true; }
-  if (proposed.trackNumber != null && String(proposed.trackNumber) !== String(current.trackNumber ?? '')) {
+  if (numberChanged(current, proposed)) {
     item.trackNumber = proposed.trackNumber; changed = true;
   }
   if (proposed.artist && (proposed.artist.libraryArtistId == null || proposed.artist.libraryArtistId !== current.artist?.id)) {
@@ -68,8 +74,10 @@ export default function AdminTracks() {
   );
   const rows = data?.tracks ?? [];
   const pagination = data?.pagination;
+  // an edit can empty the last page of a filtered view: step back onto a real one
+  if (pagination && page > pagination.totalPages) setPage(pagination.totalPages);
 
-  const applyFilters = (next) => { setFilters(next); setPage(1); };
+  const applyFilters = (next) => { setFilters(next); setPage(1); setSelected(new Set()); setPreview(null); closeBulk(); };
   const changeFlag = (key, value) => {
     const next = { ...draft, [key]: value };
     setDraft(next);
@@ -189,9 +197,10 @@ export default function AdminTracks() {
       {n > 0 && (
         <div style={{ ...cardStyle, display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <strong style={{ color: 'var(--color-text-primary)' }}>{n} selected</strong>
-          <button disabled={busy} onClick={runPreview} style={btn('#3b82f6', busy)}>Refresh from MusicBrainz</button>
-          <button disabled={busy} onClick={() => { setPreview(null); closeBulk(); setBulkKind('artist'); }} style={btn('#6366f1', busy)}>Set artist…</button>
-          <button disabled={busy} onClick={() => { setPreview(null); closeBulk(); setBulkKind('album'); }} style={btn('#6366f1', busy)}>Set album…</button>
+          {n > MAX_SELECTION && <span style={{ color: '#b91c1c', fontSize: '0.8rem' }}>At most {MAX_SELECTION} at a time</span>}
+          <button disabled={busy || n > MAX_SELECTION} onClick={runPreview} style={btn('#3b82f6', busy || n > MAX_SELECTION)}>Refresh from MusicBrainz</button>
+          <button disabled={busy || n > MAX_SELECTION} onClick={() => { setPreview(null); closeBulk(); setBulkKind('artist'); }} style={btn('#6366f1', busy || n > MAX_SELECTION)}>Set artist…</button>
+          <button disabled={busy || n > MAX_SELECTION} onClick={() => { setPreview(null); closeBulk(); setBulkKind('album'); }} style={btn('#6366f1', busy || n > MAX_SELECTION)}>Set album…</button>
           <button disabled={busy} onClick={() => setSelected(new Set())} style={btn('var(--color-text-muted)', busy)}>Clear selection</button>
         </div>
       )}
@@ -238,7 +247,7 @@ export default function AdminTracks() {
                   {preview.items.map((row) => {
                     const { current, proposed } = row;
                     const titleChanged = proposed.title !== current.title;
-                    const numChanged = proposed.trackNumber != null && String(proposed.trackNumber) !== String(current.trackNumber ?? '');
+                    const numChanged = numberChanged(current, proposed);
                     const artistChanged = !!proposed.artist && (proposed.artist.libraryArtistId == null || proposed.artist.libraryArtistId !== current.artist?.id);
                     return (
                       <tr key={row.trackId}>
