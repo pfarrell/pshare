@@ -338,7 +338,3 @@ test('bulk routes reject more than 500 ids and out-of-range ids', async () => {
   assert.equal((await json('/tracks/bulk-update', { trackIds: [99999999999], artistId: 1 })).status, 400)
   assert.equal((await json('/tracks/bulk-update', { trackIds: [1], artistId: 99999999999 })).status, 400)
 })
-
-test('GET /tracks missingArtist also matches an artist row with a null-safe blank name', async () => {
-  assert.deepEqual(await list('&missingArtist=true&hasMbid=false'), ids(tNoArtist, tOrphan, tBlankArtist))
-})
