@@ -1,0 +1,12 @@
+[Unit]
+Description=Apply MusicBrainz replication packets to the local mirror
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust the path to wherever mbslave is installed on the DB host.
+ExecStart=/usr/local/bin/mbslave sync
+# Reads mbslave.conf (token lives there, root-only, not in git).
+WorkingDirectory=/etc/mbslave
+SyslogIdentifier=mbslave-sync
