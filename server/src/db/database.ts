@@ -179,6 +179,13 @@ interface SpotifyConnectionTable {
   updated_at: ColumnType<Date, string | undefined, string>
 }
 
+interface TrackPopularityTable {
+  track_id: number
+  manual: boolean | null
+  listenbrainz_listen_count: number | null
+  listenbrainz_fetched_at: Date | null
+}
+
 interface SpotifyPlayTable {
   id: Generated<number>
   track_uri: string
@@ -504,6 +511,7 @@ export interface Database {
   desktop_devices: DesktopDeviceTable
   spotify_connections: SpotifyConnectionTable
   spotify_plays: SpotifyPlayTable
+  track_popularity: TrackPopularityTable
   jukebox_queue_submissions: JukeboxQueueSubmissionTable
   user_playlists: UserPlaylistTable
   artist_albums: ArtistAlbumTable
