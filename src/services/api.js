@@ -246,6 +246,7 @@ export const apiService = {
   getRelatedArtists: (id) => api.get(`/admin/artist/${id}/related`),
   getArtistMbTags: (id) => api.get(`/admin/artist/${id}/mb-tags`),
   getAlbumMbTags: (id) => api.get(`/admin/album/${id}/mb-tags`),
+  getAlbumGenres: (id) => api.get(`/admin/album/${id}/genres`),
   hideArtistRelation: (artistId, relatedId, hidden) => api.patch(`/admin/artist/${artistId}/related/${relatedId}/hide`, { hidden }),
   forceShowArtistRelation: (artistId, relatedId, force_show) => api.patch(`/admin/artist/${artistId}/related/${relatedId}/force-show`, { force_show }),
   previewArtistStubs: (id) => api.get(`/admin/artist/${id}/merge-stubs`),

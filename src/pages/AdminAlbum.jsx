@@ -39,6 +39,7 @@ const AdminAlbum = () => {
   const [musicbrainzId, setMusicbrainzId] = useState('');
   const [mbidStatus, setMbidStatus] = useState('');
   const [mbTags, setMbTags] = useState([]);
+  const [genres, setGenres] = useState([]);
   const [isCompilation, setIsCompilation] = useState(false);
 
   // Same rationale as AdminUpload's lock: a compilation album must always
@@ -75,6 +76,9 @@ const AdminAlbum = () => {
       apiService.getAlbumMbTags(id)
         .then((res) => setMbTags(res.data.tags || []))
         .catch(() => setMbTags([]));
+      apiService.getAlbumGenres(id)
+        .then((res) => setGenres(res.data.genres || []))
+        .catch(() => setGenres([]));
       setIsCompilation(!!album.is_compilation);
       setTracks(tracks || []);
     } catch (error) {
@@ -314,6 +318,30 @@ const AdminAlbum = () => {
             onChange={setMusicbrainzId}
           />
         </div>
+
+        {genres.length > 0 && (
+          <div style={{ marginBottom: '1.5rem' }}>
+            <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 'bold' }}>
+              Genres
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              {genres.map((g) => (
+                <span
+                  key={g.genre}
+                  style={{
+                    padding: '0.25rem 0.625rem',
+                    backgroundColor: 'var(--color-bg-surface)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: '999px',
+                    fontSize: '0.875rem',
+                  }}
+                >
+                  {g.genre} <span style={{ opacity: 0.6 }}>({g.source === 'artist' ? 'from artist' : 'from album'})</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {mbTags.length > 0 && (
           <div style={{ marginBottom: '1.5rem' }}>

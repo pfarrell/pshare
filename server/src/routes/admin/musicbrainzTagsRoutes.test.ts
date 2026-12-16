@@ -90,3 +90,25 @@ test('PUT /admin/album/:id clearing the MBID deletes previously-captured tags', 
   const after = await db.selectFrom('album_mb_tags').selectAll().where('album_id', '=', album.id).execute()
   assert.equal(after.length, 0)
 })
+
+test('GET /album/:id/genres returns the derived genres with their source', async () => {
+  const artist = await createArtist('genres-route-artist')
+  const album = await createAlbum('genres-route-album', artist.id)
+  const name = `__g83_route_${process.pid}`
+  const t = await db.insertInto('mb_tags').values({ name, is_genre: true, genre_name: name }).returning('id').executeTakeFirstOrThrow()
+  try {
+    await db.insertInto('artist_mb_tags').values({ artist_id: artist.id, source_mbid: 'x', tag_id: t.id, tag_count: 4 }).execute()
+    const res = await app.request(`/album/${album.id}/genres`)
+    const body = await res.json()
+    assert.equal(res.status, 200)
+    assert.deepEqual(body.genres, [{ genre: name, count: 4, rank: 1, source: 'artist' }])
+  } finally {
+    await db.deleteFrom('artist_mb_tags').where('tag_id', '=', t.id).execute()
+    await db.deleteFrom('mb_tags').where('id', '=', t.id).execute()
+  }
+})
+
+test('GET /album/:id/genres rejects a non-numeric id', async () => {
+  const res = await app.request('/album/12abc/genres')
+  assert.equal(res.status, 400)
+})

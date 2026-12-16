@@ -16,6 +16,8 @@
     "recording-mbid-lookup": "tsx scripts/backfill-recording-mbid.ts",
     "backfill-release-group-mbid": "tsx scripts/backfill-release-group-mbid.ts",
     "backfill-mb-tags": "tsx scripts/backfill-mb-tags.ts",
+    "mark-mb-genres": "tsx scripts/mark-mb-genres.ts",
+    "report-album-genres": "tsx scripts/report-album-genres.ts",
     "merge-misfiled-tracks": "tsx scripts/merge-misfiled-tracks.ts",
     "image-lookup": "tsx scripts/image-lookup.ts",
     "similar-artists": "tsx scripts/similar-artists.ts",
