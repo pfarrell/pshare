@@ -11,6 +11,7 @@ vi.mock('../services/api', () => ({
     getAlbum: vi.fn(),
     getAlbumSecondaryArtists: vi.fn(),
     getAlbumMbTags: vi.fn(),
+    getAlbumGenres: vi.fn(),
     updateAlbum: vi.fn(),
     updateTrack: vi.fn(),
     searchAdminArtists: vi.fn(),
@@ -60,6 +61,7 @@ beforeEach(() => {
   apiService.entityImages.album.list.mockResolvedValue({ data: [] });
   apiService.getAlbumSecondaryArtists.mockResolvedValue({ data: [] });
   apiService.getAlbumMbTags.mockResolvedValue({ data: { tags: [] } });
+  apiService.getAlbumGenres.mockResolvedValue({ data: { genres: [] } });
   apiService.adminListFactoids.mockResolvedValue({ data: { factoids: [], generation: null } });
 });
 
@@ -156,6 +158,31 @@ describe('AdminAlbum — MusicBrainz tags', () => {
 
     await screen.findByDisplayValue('Easy Rider');
     expect(screen.queryByText('MusicBrainz Tags')).not.toBeInTheDocument();
+  });
+});
+
+describe('AdminAlbum — genres', () => {
+  test('shows each genre with its source', async () => {
+    apiService.getAlbumGenres.mockResolvedValue({
+      data: { genres: [
+        { genre: 'rock', count: 9, rank: 1, source: 'album' },
+        { genre: 'folk', count: 4, rank: 2, source: 'artist' },
+      ] },
+    });
+    renderAdminAlbum();
+
+    expect(await screen.findByText('Genres')).toBeInTheDocument();
+    expect(screen.getByText('rock')).toBeInTheDocument();
+    expect(screen.getByText('(from album)')).toBeInTheDocument();
+    expect(screen.getByText('folk')).toBeInTheDocument();
+    expect(screen.getByText('(from artist)')).toBeInTheDocument();
+  });
+
+  test('renders nothing when the album has no genres', async () => {
+    renderAdminAlbum();
+
+    await screen.findByDisplayValue('Easy Rider');
+    expect(screen.queryByText('Genres')).not.toBeInTheDocument();
   });
 });
 

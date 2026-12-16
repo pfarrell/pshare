@@ -368,6 +368,18 @@ interface TrackTagTable {
 interface MbTagTable {
   id: Generated<number>
   name: string
+  is_genre: Generated<boolean>
+  genre_name: string | null
+}
+
+// View (migration 070): up to 3 genres per album, album-sourced or falling
+// back to the primary artist's. Read-only.
+interface AlbumGenreView {
+  album_id: number
+  genre: string
+  tag_count: number
+  rank: number
+  source: 'album' | 'artist'
 }
 
 interface ArtistMbTagTable {
@@ -523,6 +535,7 @@ export interface Database {
   mb_tags: MbTagTable
   artist_mb_tags: ArtistMbTagTable
   album_mb_tags: AlbumMbTagTable
+  album_genres: AlbumGenreView
   profiles: ProfileTable
   profile_tags: ProfileTagTable
   discovery_sources: DiscoverySourceTable

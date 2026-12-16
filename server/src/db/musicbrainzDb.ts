@@ -101,6 +101,18 @@ interface MBReleaseGroupTagTable {
   count: number
 }
 
+interface MBGenreTable {
+  id: number
+  gid: string
+  name: string
+}
+
+interface MBGenreAliasTable {
+  id: number
+  genre: number
+  name: string
+}
+
 interface MusicbrainzMirrorDatabase {
   artist: MBArtistTable
   artist_credit: MBArtistCreditTable
@@ -114,6 +126,8 @@ interface MusicbrainzMirrorDatabase {
   tag: MBTagTable
   artist_tag: MBArtistTagTable
   release_group_tag: MBReleaseGroupTagTable
+  genre: MBGenreTable
+  genre_alias: MBGenreAliasTable
 }
 
 // ---- DB instance ----
