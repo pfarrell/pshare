@@ -195,6 +195,38 @@ export async function getTrackForRecording(
   return { title: row.name, trackNumber: null }
 }
 
+// The recording's primary artist credit: the first artist_credit_name entry
+// (lowest position) of recording.artist_credit, as the canonical MB artist
+// name and gid. Null when the mirror has no credit rows for the recording.
+// Used by the admin bulk "Refresh from MusicBrainz"; additional credited
+// artists are deliberately ignored.
+export async function getRecordingPrimaryArtist(
+  recordingMbid: string
+): Promise<{ name: string; gid: string } | null> {
+  const result = await sql<{ name: string; gid: string }>`
+    SELECT a.name, a.gid
+    FROM recording rec
+    JOIN artist_credit_name acn ON acn.artist_credit = rec.artist_credit
+    JOIN artist a ON a.id = acn.artist
+    WHERE rec.gid = ${recordingMbid}
+    ORDER BY acn.position
+    LIMIT 1
+  `.execute(mbDb)
+  return result.rows[0] ?? null
+}
+
+// getTrackForRecording plus the primary artist credit. getTrackForRecording
+// itself is unchanged so the single-track preview endpoint's response stays
+// the same.
+export async function getTrackWithArtistForRecording(
+  recordingMbid: string,
+  releaseMbid?: string
+): Promise<{ title: string; trackNumber: number | null; artist: { name: string; gid: string } | null } | null> {
+  const track = await getTrackForRecording(recordingMbid, releaseMbid)
+  if (!track) return null
+  return { ...track, artist: await getRecordingPrimaryArtist(recordingMbid) }
+}
+
 interface ArtistSearchRow {
   gid: string
   name: string

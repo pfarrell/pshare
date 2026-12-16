@@ -5,10 +5,10 @@ import { imagesDir } from '../../config/paths.js'
 import {
   isDiscogsConfigured, searchDiscogs, fetchAlbumArtFromDiscogs, type DiscogsKind,
 } from '../../services/discogs.js'
+import { isVariousArtists } from '../../utils/variousArtists.js'
 
 const router = new Hono()
 
-const isVariousArtists = (name: string) => /^various( artists)?$/i.test(name.trim())
 
 // GET /admin/discogs/search?entity=album|artist&id=123[&q=override]
 // Builds the query from the entity itself; q replaces it when the automatic
