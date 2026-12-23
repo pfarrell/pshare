@@ -21,6 +21,7 @@ const renderAdmin = () =>
         <Route path="/admin/logs" element={<div>Logs page</div>} />
         <Route path="/admin/factoids" element={<div>Factoids page</div>} />
         <Route path="/admin/errors" element={<div>Errors page</div>} />
+        <Route path="/admin/tracks" element={<div>Tracks page</div>} />
         <Route path="/admin/signups" element={<div>Signups page</div>} />
       </Routes>
     </MemoryRouter>
@@ -100,6 +101,12 @@ describe('Admin', () => {
     renderAdmin();
     fireEvent.click(screen.getByText('Factoids'));
     expect(screen.getByText('Factoids page')).toBeInTheDocument();
+  });
+
+  test('clicking Tracks navigates to /admin/tracks', () => {
+    renderAdmin();
+    fireEvent.click(screen.getByText('Tracks'));
+    expect(screen.getByText('Tracks page')).toBeInTheDocument();
   });
 
   test('clicking Errors navigates to /admin/errors', () => {

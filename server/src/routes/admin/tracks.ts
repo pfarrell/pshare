@@ -4,6 +4,10 @@ import { sql } from 'kysely'
 import { SINGLES_ALBUM_TITLE } from '../../constants/singles.js'
 import { getTrackForRecording } from '../../services/musicbrainzLocal.js'
 import { deleteFactoidsFor } from '../../services/entityDeleteService.js'
+import {
+  MAX_BULK_TRACKS, listAdminTracks, previewMusicbrainzRefresh, applyMusicbrainzRefresh, bulkSetTrackField,
+  type ApplyItem,
+} from '../../services/adminTrackBulk.js'
 
 const router = new Hono()
 
@@ -322,6 +326,121 @@ router.delete('/track/:id', async (c) => {
   } catch (error) {
     console.error('Error deleting track:', error)
     return c.json({ error: 'Failed to delete track' }, 500)
+  }
+})
+
+// ---- Admin track search + bulk edit (#82) ----
+
+const flag = (v: string | undefined) => v === 'true' || v === '1'
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 2147483647
+
+// Validated, de-duplicated id list, or an error message.
+function parseTrackIds(v: unknown): { ids: number[] } | { error: string } {
+  if (!Array.isArray(v) || v.length === 0 || !v.every(isId)) return { error: 'trackIds must be a non-empty array of track ids' }
+  const ids = [...new Set(v as number[])]
+  if (ids.length > MAX_BULK_TRACKS) return { error: `At most ${MAX_BULK_TRACKS} tracks at a time` }
+  return { ids }
+}
+
+async function readBody(c: { req: { json: () => Promise<unknown> } }): Promise<Record<string, unknown> | null> {
+  try {
+    const body = await c.req.json()
+    return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+// GET /admin/tracks — paged track search. Filters combine with AND.
+router.get('/tracks', async (c) => {
+  const hasMbid = c.req.query('hasMbid')
+  try {
+    const result = await listAdminTracks({
+      q: c.req.query('q'),
+      missingTitle: flag(c.req.query('missingTitle')),
+      missingArtist: flag(c.req.query('missingArtist')),
+      various: flag(c.req.query('various')),
+      hasMbid: hasMbid === 'true' ? true : hasMbid === 'false' ? false : undefined,
+      page: parseInt(c.req.query('page') ?? '') || 1,
+      limit: parseInt(c.req.query('limit') ?? '') || 50,
+    })
+    return c.json(result)
+  } catch (error) {
+    console.error('Error listing admin tracks:', error)
+    return c.json({ error: 'Failed to list tracks' }, 500)
+  }
+})
+
+// POST /admin/tracks/musicbrainz-preview { trackIds } — read-only: current →
+// proposed title/track number/artist from each track's recording MBID.
+router.post('/tracks/musicbrainz-preview', async (c) => {
+  const body = await readBody(c)
+  const parsed = parseTrackIds(body?.trackIds)
+  if ('error' in parsed) return c.json({ error: parsed.error }, 400)
+  try {
+    return c.json(await previewMusicbrainzRefresh(parsed.ids))
+  } catch (error) {
+    console.error('Error previewing MusicBrainz refresh:', error)
+    return c.json({ error: 'Failed to look up MusicBrainz data' }, 500)
+  }
+})
+
+// POST /admin/tracks/musicbrainz-apply { items: [{ trackId, title?, trackNumber?, artist? }] }
+// One transaction; writes only the fields that differ from the track's current values.
+router.post('/tracks/musicbrainz-apply', async (c) => {
+  const body = await readBody(c)
+  const raw = body?.items
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BULK_TRACKS) {
+    return c.json({ error: `items must be a non-empty array of at most ${MAX_BULK_TRACKS}` }, 400)
+  }
+  const items: ApplyItem[] = []
+  const seen = new Set<number>()
+  for (const r of raw) {
+    if (!r || typeof r !== 'object' || !isId((r as any).trackId)) return c.json({ error: 'Each item needs a trackId' }, 400)
+    const { trackId, title, trackNumber, artist } = r as Record<string, any>
+    if (seen.has(trackId)) return c.json({ error: `Duplicate trackId ${trackId}` }, 400)
+    seen.add(trackId)
+    if (title !== undefined && (typeof title !== 'string' || !title.trim())) return c.json({ error: 'title must be a non-empty string' }, 400)
+    if (trackNumber !== undefined && trackNumber !== null && !(Number.isInteger(trackNumber) && trackNumber > 0)) {
+      return c.json({ error: 'trackNumber must be a positive integer' }, 400)
+    }
+    if (artist !== undefined && (!artist || typeof artist.name !== 'string' || !artist.name.trim()
+      || (artist.mbid != null && typeof artist.mbid !== 'string'))) {
+      return c.json({ error: 'artist needs a name' }, 400)
+    }
+    items.push({ trackId, title: title?.trim(), trackNumber, artist })
+  }
+  try {
+    return c.json(await applyMusicbrainzRefresh(items))
+  } catch (error) {
+    console.error('Error applying MusicBrainz refresh:', error)
+    return c.json({ error: 'Failed to apply changes' }, 500)
+  }
+})
+
+// POST /admin/tracks/bulk-update { trackIds, artistId | albumId }
+router.post('/tracks/bulk-update', async (c) => {
+  const body = await readBody(c)
+  const parsed = parseTrackIds(body?.trackIds)
+  if ('error' in parsed) return c.json({ error: parsed.error }, 400)
+  const hasArtist = body?.artistId !== undefined
+  const hasAlbum = body?.albumId !== undefined
+  if (hasArtist === hasAlbum) return c.json({ error: 'Provide exactly one of artistId or albumId' }, 400)
+
+  try {
+    if (hasArtist) {
+      if (!isId(body!.artistId)) return c.json({ error: 'artistId must be an artist id' }, 400)
+      const artist = await db.selectFrom('artists').select('id').where('id', '=', body!.artistId).executeTakeFirst()
+      if (!artist) return c.json({ error: 'Artist not found' }, 404)
+      return c.json(await bulkSetTrackField(parsed.ids, { artistId: body!.artistId }))
+    }
+    if (!isId(body!.albumId)) return c.json({ error: 'albumId must be an album id' }, 400)
+    const album = await db.selectFrom('albums').select('id').where('id', '=', body!.albumId).executeTakeFirst()
+    if (!album) return c.json({ error: 'Album not found' }, 404)
+    return c.json(await bulkSetTrackField(parsed.ids, { albumId: body!.albumId }))
+  } catch (error) {
+    console.error('Error bulk-updating tracks:', error)
+    return c.json({ error: 'Failed to update tracks' }, 500)
   }
 })
 
