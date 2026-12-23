@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { getAlbumGenres } from '../../services/albumGenres.js'
 import { db } from '../../db/database.js'
 import { sql } from 'kysely'
 import { MBID_RETRYABLE } from './artists.js'
@@ -282,6 +283,14 @@ router.get('/album/:id/mb-tags', async (c) => {
     .execute()
 
   return c.json({ tags: rows })
+})
+
+// GET /admin/album/:id/genres — read-only derived genres (album_genres view)
+router.get('/album/:id/genres', async (c) => {
+  const raw = c.req.param('id')
+  const id = /^\d+$/.test(raw) ? parseInt(raw) : NaN
+  if (!Number.isInteger(id)) return c.json({ error: 'Invalid album id' }, 400)
+  return c.json({ genres: await getAlbumGenres(id) })
 })
 
 // POST /admin/album — create a new album stub
