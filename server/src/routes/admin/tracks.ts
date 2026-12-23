@@ -19,7 +19,7 @@ router.get('/track/:id', async (c) => {
 
   if (!track) return c.json({ error: 'Track not found' }, 404)
 
-  const [mediaFile, album, artist, collaborators] = await Promise.all([
+  const [mediaFile, album, artist, collaborators, popularity] = await Promise.all([
     track.media_file_id
       ? db.selectFrom('media_files').selectAll().where('id', '=', track.media_file_id).executeTakeFirst()
       : Promise.resolve(null),
@@ -40,9 +40,33 @@ router.get('/track/:id', async (c) => {
       .where('track_artists.track_id', '=', id)
       .orderBy('track_artists.order', 'asc')
       .execute(),
+    db.selectFrom('track_popularity').selectAll().where('track_id', '=', id).executeTakeFirst(),
   ])
 
-  return c.json({ track, mediaFile: mediaFile ?? null, album: album ?? null, artist: artist ?? null, collaborators })
+  return c.json({
+    track, mediaFile: mediaFile ?? null, album: album ?? null, artist: artist ?? null, collaborators,
+    popularity: popularity ?? { track_id: id, manual: null, listenbrainz_listen_count: null, listenbrainz_fetched_at: null },
+  })
+})
+
+// PUT /admin/track/:id/popularity — { manual: true | false | null } (popular / not popular / auto)
+router.put('/track/:id/popularity', async (c) => {
+  const id = parseInt(c.req.param('id'))
+  const body = await c.req.json().catch(() => ({} as any))
+  const manual = body?.manual
+  if (manual !== true && manual !== false && manual !== null) {
+    return c.json({ error: 'manual must be true, false or null' }, 400)
+  }
+  const track = await db.selectFrom('tracks').select('id').where('id', '=', id).executeTakeFirst()
+  if (!track) return c.json({ error: 'Track not found' }, 404)
+
+  const saved = await db
+    .insertInto('track_popularity')
+    .values({ track_id: id, manual })
+    .onConflict((oc) => oc.column('track_id').doUpdateSet({ manual }))
+    .returningAll()
+    .executeTakeFirstOrThrow()
+  return c.json(saved)
 })
 
 // PUT /admin/track/:id — update a track

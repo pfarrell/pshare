@@ -31,6 +31,10 @@ const AdminTrack = () => {
   const [recordingMbid, setRecordingMbid] = useState('');
   const [mbidStatus, setMbidStatus] = useState('');
 
+  // Popularity saves immediately (not part of the form's Save): null = auto, true = popular, false = not popular.
+  const [popularity, setPopularity] = useState(null);
+  const [savingPopularity, setSavingPopularity] = useState(false);
+
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showMusicBrainz, setShowMusicBrainz] = useState(false);
   const [fillingFromMusicBrainz, setFillingFromMusicBrainz] = useState(false);
@@ -56,6 +60,7 @@ const AdminTrack = () => {
         setArtistName(data.artist?.name || '');
         setRecordingMbid(data.mediaFile?.musicbrainz_recording_id || '');
         setMbidStatus(data.mediaFile?.mbid_status || '');
+        setPopularity(data.popularity ?? null);
       } catch (err) {
         console.error('Error fetching track data:', err);
         setError('Failed to load track');
@@ -125,6 +130,19 @@ const AdminTrack = () => {
       setCollaborators((prev) => prev.filter((c) => c.id !== collaboratorId));
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to remove collaborator');
+    }
+  };
+
+  const handleSetPopular = async (manual) => {
+    if (savingPopularity || manual === (popularity?.manual ?? null)) return;
+    setSavingPopularity(true);
+    try {
+      const response = await apiService.updateTrackPopularity(id, manual);
+      setPopularity((prev) => ({ ...prev, ...response.data }));
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to save popularity');
+    } finally {
+      setSavingPopularity(false);
     }
   };
 
@@ -289,6 +307,42 @@ const AdminTrack = () => {
 
         <AdminFormActions saving={saving} />
       </form>
+
+      <div style={{ marginTop: '2rem' }} data-testid="popularity-section">
+        <h2 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>Popularity</h2>
+        <div role="radiogroup" aria-label="Popular" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {[['Auto', null], ['Popular', true], ['Not popular', false]].map(([label, value]) => {
+            const selected = (popularity?.manual ?? null) === value;
+            return (
+              <button
+                key={label}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={savingPopularity}
+                onClick={() => handleSetPopular(value)}
+                style={{
+                  padding: '0.4rem 0.9rem',
+                  borderRadius: '4px',
+                  border: '1px solid var(--color-border-strong)',
+                  cursor: savingPopularity ? 'default' : 'pointer',
+                  fontWeight: selected ? 'bold' : 'normal',
+                  background: selected ? '#3b82f6' : 'transparent',
+                  color: selected ? '#fff' : 'inherit',
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ marginTop: '0.5rem', fontSize: '0.875rem' }}>
+          <strong>ListenBrainz listens:</strong>{' '}
+          {popularity?.listenbrainz_listen_count != null
+            ? `${popularity.listenbrainz_listen_count.toLocaleString()} (fetched ${popularity.listenbrainz_fetched_at ? new Date(popularity.listenbrainz_fetched_at).toLocaleDateString() : 'unknown'})`
+            : 'not fetched'}
+        </div>
+      </div>
 
       <div style={{ marginTop: '2rem', padding: '1rem', backgroundColor: 'var(--color-bg-surface)', borderRadius: '4px', fontSize: '0.875rem' }}>
         <h2 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '0.75rem' }}>File Info (read-only)</h2>

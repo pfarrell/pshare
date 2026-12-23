@@ -16,6 +16,7 @@ vi.mock('../services/api', () => ({
     getArtist: vi.fn(),
     getImageUrl: () => 'http://example.com/image.jpg',
     getRandomScopeTracks: vi.fn(),
+    getTopArtistTracks: vi.fn(),
     getSpotifyArtistAlbums: vi.fn(),
     getArtistSummary: vi.fn(),
   },
@@ -380,6 +381,35 @@ describe('Artist page — Shuffle All', () => {
       );
       expect(usePlayerStore.getState().setQueueSource).toHaveBeenCalledWith({ type: 'artist', id: artistData.artist.id });
     });
+  });
+
+  test('Play Top Songs is hidden when the artist has no popular tracks', async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [album(1, 'Album One', '2000')], has_popular_tracks: false } });
+    renderArtist();
+    await screen.findByText('Test Artist');
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }));
+    expect(screen.queryByText(/Play Top Songs/)).not.toBeInTheDocument();
+  });
+
+  test('Play Top Songs plays the artist\'s popular tracks like Play, without tagging an artist queue source', async () => {
+    apiService.getArtist.mockResolvedValue({ data: { ...artistData, albums: [album(1, 'Album One', '2000')], has_popular_tracks: true } });
+    apiService.getRandomScopeTracks.mockClear();
+    apiService.getTopArtistTracks.mockResolvedValue({ data: { tracks: [{ id: 7, title: 'Hit', url: '/stream/7' }] } });
+    renderArtist();
+    await screen.findByText('Test Artist');
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }));
+    await userEvent.click(screen.getByText(/Play Top Songs/));
+
+    await waitFor(() => {
+      expect(apiService.getTopArtistTracks).toHaveBeenCalledWith(artistData.artist.id);
+      expect(usePlayerStore.getState().addTracks).toHaveBeenCalledWith(
+        [{ id: 7, title: 'Hit', url: '/stream/7' }],
+        false,
+        { flashActivity: true, playImmediately: true }
+      );
+    });
+    expect(usePlayerStore.getState().setQueueSource).not.toHaveBeenCalled();
+    expect(apiService.getRandomScopeTracks).not.toHaveBeenCalled();
   });
 
   test('shows a Play button when the artist has singles but no albums', async () => {
