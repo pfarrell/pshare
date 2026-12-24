@@ -40,7 +40,7 @@ const findTopMatch = async ({ type, query }, profileId) => {
 };
 
 // Same track sources as each page's Play button (see useQueueActions callers).
-const loadTracks = async (type, entity) => {
+export const loadTracks = async (type, entity) => {
   switch (type) {
     case 'artist':
     case 'collection':

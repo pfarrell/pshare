@@ -1,6 +1,7 @@
 // src/components/Layout.jsx
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { apiService } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { useHomeFeedStore } from '../stores/homeFeedStore';
@@ -18,6 +19,7 @@ import JukeboxRemote from './JukeboxRemote';
 const Layout = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const isMobile = useIsMobile();
   const { user, isAuthenticated, isAdmin } = useAuthStore();
   const [showDropdown, setShowDropdown] = useState(false);
   const [unseenSignups, setUnseenSignups] = useState(0);
@@ -166,7 +168,14 @@ const Layout = ({ children }) => {
             <SpotifyVisibilityToggle />
           </div>
 
-          <ProfileFilterChip />
+          {/* On phones Bigify takes the filter's place; an active filter still
+              shows, so a narrowed library is never a mystery. */}
+          <ProfileFilterChip onlyWhenActive={isMobile && isAuthenticated} />
+          {isMobile && isAuthenticated && (
+            <button type="button" className="bigify-button" onClick={() => navigate('/big')}>
+              Bigify
+            </button>
+          )}
 
           <div className="user-menu" ref={dropdownRef} style={{ position: 'relative' }}>
             <button

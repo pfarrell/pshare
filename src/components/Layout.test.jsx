@@ -1,4 +1,5 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
+import { useProfileFilterStore } from '../stores/profileFilterStore';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Layout from './Layout';
 import { useAuthStore } from '../stores/authStore';
@@ -274,5 +275,52 @@ describe('Layout — pull-to-refresh with unsaved changes', () => {
     fireEvent.click(screen.getByText('Cancel'));
     expect(save).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading', { name: 'Unsaved changes' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Layout — Bigify button (#90)', () => {
+  const width = window.innerWidth;
+  beforeEach(() => {
+    useAuthStore.setState({ user: { id: 1, username: 'pat', admin: false }, isAuthenticated: true, isAdmin: false });
+  });
+  afterEach(() => { window.innerWidth = width; });
+
+  const renderAt = (innerWidth) => {
+    window.innerWidth = innerWidth;
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/big" element={<div>Big screen</div>} />
+          <Route path="*" element={<Layout><div>page content</div></Layout>} />
+        </Routes>
+      </MemoryRouter>
+    );
+  };
+
+  test('Bigify replaces the filter chip on a phone and opens /big', () => {
+    useProfileFilterStore.setState({ activeProfileId: null });
+    renderAt(390);
+    expect(screen.queryByRole('button', { name: 'Profile filter' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Bigify' }));
+    expect(screen.getByText('Big screen')).toBeInTheDocument();
+  });
+
+  test('an active filter still shows beside Bigify', () => {
+    useProfileFilterStore.setState({ activeProfileId: 1 });
+    renderAt(390);
+    expect(screen.getByRole('button', { name: 'Profile filter' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bigify' })).toBeInTheDocument();
+    act(() => useProfileFilterStore.setState({ activeProfileId: null }));
+  });
+
+  test('desktop and logged-out headers keep the filter chip and have no Bigify', () => {
+    renderAt(1280);
+    expect(screen.getByRole('button', { name: 'Profile filter' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bigify' })).not.toBeInTheDocument();
+    cleanup();
+    useAuthStore.setState({ user: null, isAuthenticated: false });
+    renderAt(390);
+    expect(screen.getByRole('button', { name: 'Profile filter' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bigify' })).not.toBeInTheDocument();
   });
 });

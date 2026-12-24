@@ -8,7 +8,9 @@ import { getProfilesCached } from '../utils/profilesCache';
 // /tags/:name), this opens a small picker popover in place — a profile
 // isn't a single browsable page, it just narrows Home/Search. See
 // docs/superpowers/specs/2026-09-24-profiles-design.md Design §4.
-const ProfileFilterChip = () => {
+// onlyWhenActive hides the chip while no profile is picked; it stays mounted so
+// the stale-id check below still runs.
+const ProfileFilterChip = ({ onlyWhenActive = false }) => {
   const { activeProfileId } = useProfileFilterStore();
   const [open, setOpen] = useState(false);
   const [profiles, setProfiles] = useState(null);
@@ -39,6 +41,8 @@ const ProfileFilterChip = () => {
   }, [open]);
 
   const activeName = profiles?.find((p) => p.id === activeProfileId)?.name;
+
+  if (onlyWhenActive && activeProfileId == null) return null;
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
