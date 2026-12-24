@@ -294,6 +294,7 @@ export const apiService = {
   // Playlists
   getPlaylists: (profileId = null) => api.get(`/playlists${qs({ profileId })}`),
   getPlaylist: (id) => api.get(`/playlist/${id}`),
+  getSurprise: () => api.get('/surprise'),
   createPlaylist: (name, trackIds) => api.post('/playlists', { name, track_ids: trackIds }),
   generatePlaylist: (prompt, size) => api.post('/playlists/generate', { prompt, size }),
   suggestPlaylistName: (trackIds) => api.post('/playlists/suggest-name', { track_ids: trackIds }),

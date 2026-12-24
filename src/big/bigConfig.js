@@ -1,0 +1,36 @@
+// Big Buttons mode (#90 prototype): everything Pat may want to change while
+// trying it on the phone lives here. None of the counts are settled.
+
+// Result rows in range search. Each row keeps its place; unused rows stay blank.
+export const RESULT_ROWS = 4;
+
+// Main screen tiles, in fixed reading order.
+export const TILE_COLUMNS = 2;
+export const TILES = ['playPause', 'next', 'search', 'favorites', 'recent', 'surprise'];
+
+// Letter-range layouts. `chars` is every character a button stands for; digits
+// share the first button.
+export const LAYOUTS = {
+  4: {
+    columns: 2,
+    ranges: [
+      { label: 'A–F', extra: '0–9', chars: 'abcdef0123456789' },
+      { label: 'G–L', chars: 'ghijkl' },
+      { label: 'M–R', chars: 'mnopqr' },
+      { label: 'S–Z', chars: 'stuvwxyz' },
+    ],
+  },
+  6: {
+    columns: 2,
+    ranges: [
+      { label: 'A–D', extra: '0–9', chars: 'abcd0123456789' },
+      { label: 'E–H', chars: 'efgh' },
+      { label: 'I–L', chars: 'ijkl' },
+      { label: 'M–P', chars: 'mnop' },
+      { label: 'Q–T', chars: 'qrst' },
+      { label: 'U–Z', chars: 'uvwxyz' },
+    ],
+  },
+};
+
+export const DEFAULT_LAYOUT = 4;

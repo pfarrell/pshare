@@ -1,6 +1,7 @@
 // src/components/Layout.jsx
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { apiService } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { useHomeFeedStore } from '../stores/homeFeedStore';
@@ -18,6 +19,7 @@ import JukeboxRemote from './JukeboxRemote';
 const Layout = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const isMobile = useIsMobile();
   const { user, isAuthenticated, isAdmin } = useAuthStore();
   const [showDropdown, setShowDropdown] = useState(false);
   const [unseenSignups, setUnseenSignups] = useState(0);
@@ -226,6 +228,28 @@ const Layout = ({ children }) => {
                       >
                         Home
                       </button>
+                      {isMobile && (
+                        <button
+                          onClick={() => {
+                            setShowDropdown(false);
+                            navigate('/big');
+                          }}
+                          style={{
+                            width: '100%',
+                            textAlign: 'left',
+                            padding: '0.5rem 1rem',
+                            background: 'none',
+                            border: 'none',
+                            color: 'inherit',
+                            cursor: 'pointer',
+                            fontSize: '0.875rem'
+                          }}
+                          onMouseEnter={(e) => e.target.style.backgroundColor = '#3a4853'}
+                          onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
+                        >
+                          Big Buttons
+                        </button>
+                      )}
                       <button
                         onClick={() => {
                           setShowDropdown(false);

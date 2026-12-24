@@ -4863,3 +4863,75 @@ body:has(.jukebox-app) {
   right: 0.4rem;
   pointer-events: none;
 }
+
+/* Big Buttons mode (#90 prototype). A fixed overlay with its own dark colors;
+   every box is border-box (Tailwind's reset never runs, see CLAUDE.md). */
+.big-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  background: #000;
+  color: #fff;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.big-mode *, .big-mode *::before, .big-mode *::after { box-sizing: border-box; }
+.big-mode button {
+  font: inherit;
+  color: #fff;
+  border: 2px solid #000;
+  border-radius: 12px;
+  background: #26303a;
+  cursor: pointer;
+  min-height: 64px;
+  min-width: 0;
+  margin: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.big-mode button:active { background: #7c3aed; }
+
+.big-home, .big-search, .big-list { height: 100%; display: flex; flex-direction: column; }
+
+.big-now { flex: 0 0 28%; min-height: 0; display: flex; align-items: center; gap: 12px; padding: 8px; }
+.big-art { height: 100%; max-height: 128px; aspect-ratio: 1; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
+.big-track { flex: 1; min-width: 0; }
+.big-title, .big-artist { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.big-title { font-size: 1.4rem; font-weight: 700; line-height: 1.2; }
+.big-artist { font-size: 1.1rem; color: #cbd5e1; }
+.big-now .big-bar-button { align-self: flex-start; }
+
+.big-tiles { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; }
+.big-mode .big-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 1.5rem; font-weight: 700; }
+.big-tile-icon { font-size: 2.5rem; line-height: 1; }
+
+/* Range search: two fixed halves, so keys never move as results change. */
+.big-half { flex: 1 1 50%; height: 50%; min-height: 0; display: flex; flex-direction: column; }
+.big-bar { flex: 0 0 64px; display: flex; align-items: stretch; }
+.big-mode .big-bar-button { flex: 0 0 auto; min-width: 72px; height: 64px; font-size: 1.05rem; font-weight: 600; }
+.big-status { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 8px; }
+/* The newest taps stay visible when the line overflows. */
+.big-taps { display: flex; justify-content: flex-end; overflow: hidden; white-space: pre; font-weight: 700; font-size: 1.05rem; }
+.big-taps span { flex: 0 0 auto; margin-right: auto; }
+.big-note { font-size: 0.9rem; color: #facc15; min-height: 1.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.big-rows { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
+.big-mode .big-row { width: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0 12px; text-align: left; overflow: hidden; }
+.big-row-empty { border-bottom: 1px solid #1f2937; }
+.big-row-title, .big-row-subtitle { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.big-row-title { font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+.big-row-subtitle { font-size: 0.95rem; color: #cbd5e1; }
+
+.big-ranges { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; }
+.big-mode .big-key { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 2.25rem; font-weight: 800; }
+.big-key-extra { font-size: 1.1rem; color: #cbd5e1; }
+.big-actions { flex: 0 0 68px; display: flex; }
+.big-mode .big-action { flex: 1; font-size: 1.2rem; font-weight: 700; background: #3f1d1d; }
+.big-mode .big-action:last-child { background: #26303a; }
+
+.big-list-title { font-size: 1.4rem; font-weight: 700; }
+.big-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.big-mode .big-scroll .big-row { height: 72px; }
+.big-empty { padding: 1rem; font-size: 1.2rem; color: #cbd5e1; }

@@ -47,6 +47,7 @@ import AdminDuplicateAlbums from './pages/AdminDuplicateAlbums';
 import AdminDuplicateTracks from './pages/AdminDuplicateTracks';
 import AdminTracks from './pages/AdminTracks';
 import TagPage from './pages/TagPage';
+import BigButtons from './pages/BigButtons';
 import ProtectedRoute from './components/ProtectedRoute';
 import MusicPlayerWrapper from './components/player/MusicPlayerWrapper';
 import NowPlaying from './components/NowPlaying';
@@ -308,6 +309,8 @@ function App() {
                       <Route path="/playlists" element={<Playlists />} />
                       <Route path="/collections" element={<Collections />} />
                       <Route path="/recent" element={<Recent />} />
+                      {/* #90 prototype: covers the header and footer */}
+                      <Route path="/big" element={<BigButtons />} />
                       <Route path="/collection/:id" element={<Collection />} />
                       <Route path="/tags/:name" element={<TagPage />} />
                       <Route path="/admin/collection/:id" element={<AdminCollection />} />

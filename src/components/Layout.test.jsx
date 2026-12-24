@@ -276,3 +276,41 @@ describe('Layout — pull-to-refresh with unsaved changes', () => {
     expect(screen.queryByRole('heading', { name: 'Unsaved changes' })).not.toBeInTheDocument();
   });
 });
+
+describe('Layout — Big Buttons menu item (#90)', () => {
+  const width = window.innerWidth;
+  beforeEach(() => {
+    useAuthStore.setState({ user: { id: 1, username: 'pat', admin: false }, isAuthenticated: true, isAdmin: false });
+  });
+  afterEach(() => { window.innerWidth = width; });
+
+  const openMenu = (innerWidth) => {
+    window.innerWidth = innerWidth;
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/big" element={<div>Big screen</div>} />
+          <Route path="*" element={<Layout><div>page content</div></Layout>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  };
+
+  test('opens /big on a phone', () => {
+    openMenu(390);
+    fireEvent.click(screen.getByRole('button', { name: 'Big Buttons' }));
+    expect(screen.getByText('Big screen')).toBeInTheDocument();
+  });
+
+  test('is not offered on desktop', () => {
+    openMenu(1280);
+    expect(screen.queryByRole('button', { name: 'Big Buttons' })).not.toBeInTheDocument();
+  });
+
+  test('is not offered when logged out', () => {
+    useAuthStore.setState({ user: null, isAuthenticated: false });
+    openMenu(390);
+    expect(screen.queryByRole('button', { name: 'Big Buttons' })).not.toBeInTheDocument();
+  });
+});

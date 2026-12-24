@@ -58,9 +58,12 @@ Images are served externally: `https://patf.net/images/` in production, `/images
 - `/playlists`, `/playlist/:id` — Playlists list and detail
 - `/collections`, `/collection/:id` — Collections list and detail
 - `/tags/:name` — Tag browse
+- `/big` — Big Buttons mode (#90 prototype), see below; in the hamburger menu on mobile only
 - `/admin` — Admin hub (links to Upload, New, Logs) (require admin)
 - `/admin/artist/:id`, `/admin/album/:id`, `/admin/collection/:id`, `/admin/playlist/:id` — Admin edit pages (require admin)
 - `/admin/upload`, `/admin/logs`, `/admin/new` — Admin upload, log viewer, entity creation (require admin)
+
+**Big Buttons mode (#90, prototype)**: `src/pages/BigButtons.jsx` is a full-screen overlay portaled to `<body>` for short glances (huge fixed tiles, no long presses or popups). Its letter-range search matches in the browser (`src/big/rangeMatch.js`, one function a server search could replace) over names loaded by `bigLibraryStore` from `/albums/newest`, `/playlists` and `/favorites`. Ranges, tile order and result-row count live in `src/big/bigConfig.js`; the "4 keys / 6 keys" switch is a testing aid, not meant to ship. Buttons must never move as results change. Plays that follow a fetch call `playerStore.unlockForGesture()` inside the tap (iOS).
 
 **There is no error boundary anywhere in the app.** An uncaught exception during render — anywhere in the component tree — unmounts the entire React tree and leaves a blank white screen, with no fallback UI. This makes defensive handling of nullable/malformed API data a correctness requirement, not a nicety: prefer `field?.subfield` with a string/number fallback, never `field?.subfield || field` (if `field` is an object, that pattern renders the raw object as a JSX child, which React throws on rather than stringifying — this exact bug crashed the player on tracks with a null artist). When debugging a report of "the whole app went blank," suspect an uncaught render exception first.
 
