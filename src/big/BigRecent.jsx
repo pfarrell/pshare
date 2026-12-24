@@ -1,14 +1,22 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { apiService } from '../services/api';
 import { useProfileFilterStore } from '../stores/profileFilterStore';
-import { RECENT_FETCH_SIZE } from './bigConfig';
+import { RECENT_FETCH_SIZE, RECENT_TIMEOUT_MS } from './bigConfig';
 import { mixRecent } from './recentMix';
 import BigList from './BigList';
 
 const listFrom = async (request) => {
-  const { data } = await request;
-  if (!Array.isArray(data)) throw new Error('Expected a list');
-  return data;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Timed out')), RECENT_TIMEOUT_MS);
+  });
+  try {
+    const { data } = await Promise.race([request, timeout]);
+    if (!Array.isArray(data)) throw new Error('Expected a list');
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 // Recently added and played things, mixed anew on each opening.

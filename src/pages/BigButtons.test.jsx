@@ -8,6 +8,7 @@ import { useProfileFilterStore } from '../stores/profileFilterStore';
 import { useBigSearchStore } from '../big/bigSearchStore';
 import { useBigLibraryStore } from '../big/bigLibraryStore';
 import { apiService } from '../services/api';
+import { RECENT_TIMEOUT_MS } from '../big/bigConfig';
 
 vi.mock('../services/api', () => ({
   apiService: {
@@ -228,6 +229,11 @@ describe('recent', () => {
     return view;
   };
 
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     apiService.getRecentAlbums.mockResolvedValue({ data: [
       { id: 11, title: 'Kind of Blue', artist: { id: 21, name: 'Miles Davis' } },
@@ -283,6 +289,19 @@ describe('recent', () => {
     lists().forEach((list) => expect(list).toHaveBeenCalledTimes(1));
   });
 
+  test('a stalled request does not hold back the list', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    apiService.getRecentCollections.mockImplementation(() => new Promise(() => {}));
+    const { baseElement } = renderBig();
+    click(/Recent$/);
+    await act(async () => vi.advanceTimersByTimeAsync(RECENT_TIMEOUT_MS - 1));
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(titles(baseElement).sort())
+      .toEqual(['Abbey Road', 'Beach Day', 'Kind of Blue', 'Miles Davis', 'The Beatles']);
+  });
+
   test('each opening draws a new mix', async () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     const { baseElement } = await openRecent();
@@ -294,7 +313,6 @@ describe('recent', () => {
     expect(titles(baseElement)).not.toEqual(first);
     expect([...titles(baseElement)].sort()).toEqual([...first].sort());
     lists().forEach((list) => expect(list).toHaveBeenCalledTimes(2));
-    random.mockRestore();
   });
 
   test('with a profile filter, albums and artists follow it and the rest are left out', async () => {

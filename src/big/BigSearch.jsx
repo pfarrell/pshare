@@ -1,14 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileFilterStore } from '../stores/profileFilterStore';
-import { LAYOUTS, NAME_ROWS, SONG_ROWS } from './bigConfig';
+import { KIND_LABEL, LAYOUTS, NAME_ROWS, SONG_ROWS } from './bigConfig';
 import { useBigLibraryStore } from './bigLibraryStore';
 import { useBigSearchStore } from './bigSearchStore';
 import { searchByTaps } from './rangeMatch';
 import { useSongSearch } from './useSongSearch';
 import BigRow from './BigRow';
-
-const KIND_LABEL = { artist: 'Artist', album: 'Album', playlist: 'Playlist' };
 
 const nameRow = (item) => ({
   key: `${item.kind}:${item.id}`,
