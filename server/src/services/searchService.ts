@@ -4,7 +4,7 @@ import pg from 'pg'
 import { db, Database, pool } from '../db/database.js'
 import { streamBase } from '../db/streamUrl.js'
 import { countsService } from './countsService.js'
-import { albumTagMatchSql, playlistTagMatchSql, collectionTagMatchSql } from './profileFilter.js'
+import { albumTagMatchSql, playlistTagMatchSql, collectionTagMatchSql, trackTagMatchSql } from './profileFilter.js'
 
 export const EXACT_MATCH_SCORE = 2.0
 export const FUZZY_SIMILARITY_THRESHOLD = 0.24
@@ -223,20 +223,50 @@ export function createSearchService(db: Kysely<Database>) {
     async findTrackIds(likeParam: string, tagIds: number[] | null = null): Promise<number[]> {
       if (tagIds && tagIds.length === 0) return []
 
-      // Mirrors the album EXISTS filter above: a track qualifies if it
-      // carries the tag itself OR its own artist (tracks.artist_id) does.
-      const tagFilter = tagIds
-        ? `AND (
-            EXISTS (SELECT 1 FROM tags_tracks tt WHERE tt.track_id = tracks.id AND tt.tag_id = ANY($2))
-            OR EXISTS (SELECT 1 FROM artists_tags at WHERE at.artist_id = tracks.artist_id AND at.tag_id = ANY($2))
-          )`
-        : ''
+      const tagFilter = tagIds ? `AND ${trackTagMatchSql('tracks', '$2')}` : ''
       const params: unknown[] = tagIds ? [likeParam, tagIds] : [likeParam]
 
       const { rows } = await pool.query<{ id: number }>(
         `SELECT DISTINCT tracks.id FROM tracks
          WHERE f_unaccent(lower(tracks.title)) ILIKE f_unaccent(lower($1)) AND tracks.approved = true
          ${tagFilter}`,
+        params
+      )
+      return rows.map((r) => r.id)
+    },
+
+    // Big Buttons keypad search (#96). `taps` holds the characters each tap
+    // covers, already validated as [a-z0-9]+, so they are safe inside a regex
+    // class. Matches tracks.title_keys from the start of any word, running on
+    // across word breaks; one row per title and artist, best first (the same
+    // order as src/big/rangeMatch.js).
+    async findKeypadTrackIds(taps: string[], userId: number, limit: number, tagIds: number[] | null = null): Promise<number[]> {
+      if (tagIds && tagIds.length === 0) return []
+      const letters = taps.map((set) => `[${set}]`).join(' ?')
+      const tagFilter = tagIds ? `AND ${trackTagMatchSql('t', '$6')}` : ''
+      const params: unknown[] = [`(^| )${letters}`, `^(the )?${letters}$`, `^(the )?${letters}`, userId, limit]
+      if (tagIds) params.push(tagIds)
+
+      const { rows } = await pool.query<{ id: number }>(
+        `WITH songs AS (
+           SELECT DISTINCT ON (title_group, artist_group) id, title_keys, title_group, favorite
+           FROM (
+             SELECT t.id, t.title_keys,
+               lower(t.title) COLLATE "C" AS title_group,
+               lower(coalesce(ta.name, aa.name, '')) COLLATE "C" AS artist_group,
+               EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id) AS favorite,
+               coalesce(NOT al.is_compilation, false) AS on_album
+             FROM tracks t
+             LEFT JOIN albums al ON al.id = t.album_id
+             LEFT JOIN artists aa ON aa.id = al.artist_id
+             LEFT JOIN artists ta ON ta.id = t.artist_id
+             WHERE t.approved = true AND t.title_keys ~ $1 ${tagFilter}
+           ) copies
+           ORDER BY title_group, artist_group, favorite DESC, on_album DESC, id
+         )
+         SELECT id FROM songs
+         ORDER BY (title_keys ~ $2) DESC, favorite DESC, (title_keys ~ $3) DESC, title_keys, title_group, id
+         LIMIT $5`,
         params
       )
       return rows.map((r) => r.id)

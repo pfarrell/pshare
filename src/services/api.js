@@ -154,6 +154,8 @@ export const apiService = {
 
   // Search
   search: (query, offset, profileId = null) => api.get(`/search${qs({ q: query, offset: offset || undefined, profileId })}`),
+  // Big Buttons letter-range song search: `taps` holds the characters each tap covers.
+  searchKeypad: (taps, profileId = null) => api.get(`/search/keypad${qs({ taps: taps.join(','), profileId })}`),
   searchSpotify: (query) => api.get(`/search/spotify${qs({ q: query })}`), // Returns { configured, tracks, albums, artists }
   getSpotifyAlbumTracks: (id) => api.get(`/spotify/albums/${id}/tracks`), // Returns { configured, album, tracks }
   getSpotifyAlbumDetails: (id) => api.get(`/spotify/albums/${id}/tracks${qs({ details: 1 })}`), // #72: + { summary, localArtistId } for the album page

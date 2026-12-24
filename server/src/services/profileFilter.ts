@@ -15,6 +15,17 @@ export function albumTagMatchSql(albumAlias: string, tagParam: string): string {
   )`
 }
 
+// A track matches if it carries the tag itself OR its own artist
+// (tracks.artist_id) does. Written as uncorrelated IN lists on purpose: with
+// correlated EXISTS here the planner costs the keypad search (#96) so high
+// that it turns on JIT and picks nested-loop joins, three times slower.
+export function trackTagMatchSql(trackAlias: string, tagParam: string): string {
+  return `(
+    ${trackAlias}.id IN (SELECT tt.track_id FROM tags_tracks tt WHERE tt.tag_id = ANY(${tagParam}))
+    OR ${trackAlias}.artist_id IN (SELECT at.artist_id FROM artists_tags at WHERE at.tag_id = ANY(${tagParam}))
+  )`
+}
+
 // A playlist matches only via its own tags — its tracks don't count.
 export function playlistTagMatchSql(playlistAlias: string, tagParam: string): string {
   return `EXISTS (SELECT 1 FROM playlists_tags ptag WHERE ptag.playlist_id = ${playlistAlias}.id AND ptag.tag_id = ANY(${tagParam}))`

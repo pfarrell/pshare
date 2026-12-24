@@ -21,12 +21,13 @@ describe('PWA runtime caching', () => {
     }
   })
 
-  it('never caches streams, admin endpoints or Spotify auth', () => {
+  it('never caches streams, admin endpoints, Spotify auth or keypad searches', () => {
     for (const url of [
       'https://patf.com/pshare/stream/123',
       'https://patf.com/pshare/api/admin/upload/queue',
       'https://patf.com/pshare/api/auth/spotify/token',
       'https://patf.com/pshare/api/auth/spotify/status',
+      'https://patf.com/pshare/api/search/keypad?taps=abc%2Cstu',
     ]) {
       const rule = ruleFor(url)
       expect(rule, url).toBeDefined()
@@ -39,6 +40,7 @@ describe('PWA runtime caching', () => {
       ['/\\/pshare\\/stream\\//', 'NetworkOnly'],
       ['/\\/pshare\\/api\\/admin\\//', 'NetworkOnly'],
       ['/\\/pshare\\/api\\/auth\\/spotify\\//', 'NetworkOnly'],
+      ['/\\/pshare\\/api\\/search\\/keypad/', 'NetworkOnly'],
       ['/\\/pshare\\/api\\//', 'NetworkFirst'],
     ])
   })

@@ -1,8 +1,15 @@
 // Big Buttons mode (#90 prototype): everything Pat may want to change while
 // trying it on the phone lives here. None of the counts are settled.
 
-// Result rows in range search. Each row keeps its place; unused rows stay blank.
-export const RESULT_ROWS = 4;
+// Result rows in range search: artists, albums and playlists on top, songs
+// below. Each row keeps its place; unused rows stay blank, and neither group
+// uses the other's.
+export const NAME_ROWS = 2;
+export const SONG_ROWS = 2;
+// Songs are searched on the server, from this many taps.
+export const SONG_MIN_TAPS = 2;
+// GET /search/keypad rejects more; no title needs this many to be the only match.
+export const SONG_MAX_TAPS = 64;
 
 // Main screen tiles, in fixed reading order.
 export const TILE_COLUMNS = 2;
