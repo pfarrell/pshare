@@ -133,3 +133,24 @@ test('a retry that fails again keeps what had loaded before', async () => {
   expect(byKey()['album:1']).toBeDefined();
   expect(useBigLibraryStore.getState().status).toBe('error');
 });
+
+test('a retry whose favorites request fails keeps the stars', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  apiService.getFavorites.mockResolvedValueOnce({ data: [{ kind: 'playlist', item: { id: 3, name: 'Road' } }] });
+  apiService.getNewestAlbums.mockRejectedValueOnce(new Error('offline'));
+  await useBigLibraryStore.getState().load(7);
+  apiService.getFavorites.mockRejectedValueOnce(new Error('offline'));
+  await useBigLibraryStore.getState().load(7);
+  expect(byKey()['playlist:3'].favorite).toBe(true);
+});
+
+test('a late favorites refresh does not interrupt a reload of the same filter', async () => {
+  await useBigLibraryStore.getState().load(7);
+  let release;
+  apiService.getFavorites.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+  const refresh = useBigLibraryStore.getState().load(7);
+  useBigLibraryStore.setState({ status: 'loading', items: [] });
+  release({ data: [] });
+  await refresh;
+  expect(useBigLibraryStore.getState().items).toEqual([]);
+});

@@ -4943,3 +4943,7 @@ body:has(.jukebox-app) {
   .big-mode .big-key { font-size: 1.6rem; line-height: 1.15; }
   .big-key-extra { font-size: 0.9rem; }
 }
+/* Landscape: no room for the digits hint under the first key. */
+@media (max-height: 450px) {
+  .big-key-extra { display: none; }
+}

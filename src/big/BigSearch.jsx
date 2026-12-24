@@ -45,7 +45,7 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose, onExit }) => {
             type="button"
             className="big-bar-button"
             aria-label={`Switch to ${nextLayout} ranges`}
-            onClick={() => setLayout(nextLayout)}
+            onClick={() => edit(() => setLayout(nextLayout))}
           >
             {layout} keys
           </button>

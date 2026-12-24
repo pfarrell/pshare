@@ -56,7 +56,8 @@ export const useBigLibraryStore = create((set, get) => ({
     if (key === loadedKey && status === 'ready') {
       try {
         const { data } = await apiService.getFavorites();
-        if (get().key !== key || !Array.isArray(data)) return;
+        // A filter switched away and back again may still be reloading.
+        if (get().key !== key || get().status !== 'ready' || !Array.isArray(data)) return;
         loaded = { ...loaded, favorites: data };
         set({ items: buildItems({ ...loaded, includeOtherFavorites: !profileId }) });
       } catch (error) {
@@ -70,7 +71,8 @@ export const useBigLibraryStore = create((set, get) => ({
 
     const albums = [];
     let playlists = [];
-    let favorites = [];
+    // Kept on a retry, so a failed favorites request doesn't drop the stars.
+    let favorites = key === loadedKey ? loaded.favorites : [];
     let failed = false;
     const publish = (nextStatus) => {
       if (get().key !== key) return;
@@ -82,7 +84,7 @@ export const useBigLibraryStore = create((set, get) => ({
       }
       set({ items, status: nextStatus });
     };
-    const attempt = async (request) => {
+    const attempt = async (request, fallback = []) => {
       try {
         const { data } = await request();
         if (!Array.isArray(data)) throw new Error('Unexpected response');
@@ -90,13 +92,13 @@ export const useBigLibraryStore = create((set, get) => ({
       } catch (error) {
         console.error('Failed to load search names:', error);
         failed = true;
-        return [];
+        return fallback;
       }
     };
 
     [playlists, favorites] = await Promise.all([
       attempt(() => apiService.getPlaylists(profileId)),
-      attempt(() => apiService.getFavorites()),
+      attempt(() => apiService.getFavorites(), favorites),
     ]);
     publish('loading');
 

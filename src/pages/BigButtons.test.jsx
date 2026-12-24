@@ -300,6 +300,11 @@ describe('range search', () => {
     key('A–F');
     expect(screen.queryByText('Couldn’t play that')).not.toBeInTheDocument();
     expect(screen.getByText(/found$/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Abbey Road'));
+    await screen.findByText('Couldn’t play that');
+    click('Switch to 6 ranges');
+    expect(screen.queryByText('Couldn’t play that')).not.toBeInTheDocument();
   });
 
   test('only the latest tapped row plays', async () => {
