@@ -168,7 +168,14 @@ const Layout = ({ children }) => {
             <SpotifyVisibilityToggle />
           </div>
 
-          <ProfileFilterChip />
+          {/* On phones Bigify takes the filter's place; an active filter still
+              shows, so a narrowed library is never a mystery. */}
+          <ProfileFilterChip onlyWhenActive={isMobile && isAuthenticated} />
+          {isMobile && isAuthenticated && (
+            <button type="button" className="bigify-button" onClick={() => navigate('/big')}>
+              Bigify
+            </button>
+          )}
 
           <div className="user-menu" ref={dropdownRef} style={{ position: 'relative' }}>
             <button
@@ -228,28 +235,6 @@ const Layout = ({ children }) => {
                       >
                         Home
                       </button>
-                      {isMobile && (
-                        <button
-                          onClick={() => {
-                            setShowDropdown(false);
-                            navigate('/big');
-                          }}
-                          style={{
-                            width: '100%',
-                            textAlign: 'left',
-                            padding: '0.5rem 1rem',
-                            background: 'none',
-                            border: 'none',
-                            color: 'inherit',
-                            cursor: 'pointer',
-                            fontSize: '0.875rem'
-                          }}
-                          onMouseEnter={(e) => e.target.style.backgroundColor = '#3a4853'}
-                          onMouseLeave={(e) => e.target.style.backgroundColor = 'transparent'}
-                        >
-                          Big Buttons
-                        </button>
-                      )}
                       <button
                         onClick={() => {
                           setShowDropdown(false);

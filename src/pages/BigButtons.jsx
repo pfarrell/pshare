@@ -18,6 +18,7 @@ const BigButtons = () => {
   const location = useLocation();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const queueEmpty = usePlayerStore((s) => s.playlist.length === 0);
   const [view, setView] = useState('home');
   const [busyKey, setBusyKey] = useState(null);
   const [message, setMessage] = useState('');
@@ -72,9 +73,16 @@ const BigButtons = () => {
     playPause: {
       icon: isPlaying ? '⏸' : '▶',
       label: isPlaying ? 'Pause' : 'Play',
+      // Anything still sounding must stay pausable.
+      disabled: queueEmpty && !isPlaying,
       onClick: () => usePlayerStore.getState().togglePlayPause(),
     },
-    next: { icon: '⏭', label: 'Next', onClick: () => usePlayerStore.getState().playNext({ manual: true }) },
+    next: {
+      icon: '⏭',
+      label: 'Next',
+      disabled: queueEmpty,
+      onClick: () => usePlayerStore.getState().playNext({ manual: true }),
+    },
     search: { icon: '🔍', label: 'Search', onClick: () => show('search') },
     favorites: { icon: '★', label: 'Favorites', onClick: () => show('favorites') },
     recent: { icon: '🕘', label: 'Recent', onClick: () => show('recent') },
@@ -114,7 +122,7 @@ const BigButtons = () => {
           </div>
           <div className="big-tiles" style={{ gridTemplateColumns: `repeat(${TILE_COLUMNS}, 1fr)` }}>
             {TILES.map((id) => (
-              <button type="button" key={id} className="big-tile" onClick={tiles[id].onClick}>
+              <button type="button" key={id} className="big-tile" disabled={tiles[id].disabled} onClick={tiles[id].onClick}>
                 <span className="big-tile-icon" aria-hidden="true">{tiles[id].icon}</span>
                 <span>{tiles[id].label}</span>
               </button>

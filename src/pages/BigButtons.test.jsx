@@ -54,7 +54,7 @@ beforeEach(() => {
     playNext: vi.fn(),
     unlockForGesture: vi.fn(),
   });
-  usePlayerStore.setState({ ...actions, currentTrack: null, isPlaying: false });
+  usePlayerStore.setState({ ...actions, currentTrack: null, isPlaying: false, playlist: [] });
   apiService.getNewestAlbums.mockResolvedValue({ data: [
     { id: 10, title: 'Abbey Road', artist: { id: 20, name: 'The Beatles' } },
   ] });
@@ -97,7 +97,18 @@ describe('main screen', () => {
     expect(screen.getByText('Orphan')).toBeInTheDocument();
   });
 
+  test('Play and Next are disabled until there are tracks to play', () => {
+    renderBig();
+    expect(button(/Play$/)).toBeDisabled();
+    expect(button(/Next$/)).toBeDisabled();
+    expect(button(/Search$/)).toBeEnabled();
+    act(() => usePlayerStore.setState({ playlist: [track(1)] }));
+    expect(button(/Play$/)).toBeEnabled();
+    expect(button(/Next$/)).toBeEnabled();
+  });
+
   test('Play/Pause and Next drive the player', () => {
+    usePlayerStore.setState({ playlist: [track(1), track(2)] });
     renderBig();
     click(/Play$/);
     click(/Next$/);

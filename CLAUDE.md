@@ -58,7 +58,7 @@ Images are served externally: `https://patf.net/images/` in production, `/images
 - `/playlists`, `/playlist/:id` — Playlists list and detail
 - `/collections`, `/collection/:id` — Collections list and detail
 - `/tags/:name` — Tag browse
-- `/big` — Big Buttons mode (#90 prototype), see below; in the hamburger menu on mobile only
+- `/big` — Big Buttons mode (#90 prototype), see below; on mobile only, from the header's "Bigify" button (which replaces the profile filter chip there unless a filter is active)
 - `/admin` — Admin hub (links to Upload, New, Logs) (require admin)
 - `/admin/artist/:id`, `/admin/album/:id`, `/admin/collection/:id`, `/admin/playlist/:id` — Admin edit pages (require admin)
 - `/admin/upload`, `/admin/logs`, `/admin/new` — Admin upload, log viewer, entity creation (require admin)
