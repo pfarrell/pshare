@@ -45,7 +45,8 @@ beforeEach(() => {
   localStorage.clear();
   useAuthStore.setState({ user: { id: 1, username: 'pat' }, isAuthenticated: true });
   useProfileFilterStore.setState({ activeProfileId: null });
-  useBigSearchStore.setState({ layout: 4, taps: [] });
+  useBigSearchStore.setState({ layout: 4 });
+  useBigSearchStore.getState().reset();
   useBigLibraryStore.setState({ key: null, items: [], status: 'idle' });
   Object.assign(actions, {
     addTracks: vi.fn(),
@@ -253,19 +254,50 @@ describe('range search', () => {
     expect(baseElement.querySelectorAll('.big-rows > *')).toHaveLength(4);
   });
 
-  test('keeps the taps after closing and after leaving Big Buttons', async () => {
-    const first = await openSearch();
+  const expectEmptySearch = (root) => {
+    expect(screen.getByTestId('big-taps').textContent).toBe('Tap each letter’s range');
+    expect(titles(root)).toEqual([]);
+  };
+  // Taps in both layouts, ending on the 4-key one.
+  const tapBothLayouts = () => {
+    click('Switch to 6 ranges');
+    key('A–D');
+    click('Switch to 4 ranges');
     key('A–F');
-    key('A–F');
+  };
+  const expectBothLayoutsEmpty = (root) => {
+    expectEmptySearch(root);
+    click('Switch to 6 ranges');
+    expectEmptySearch(root);
+    click('Switch to 4 ranges');
+  };
+
+  test('Search opens empty in both layouts after Close', async () => {
+    const { baseElement } = await openSearch();
+    tapBothLayouts();
     click('Close');
     click(/Search$/);
-    expect(screen.getByTestId('big-taps')).toHaveTextContent('A–F A–F');
+    expectBothLayoutsEmpty(baseElement);
+  });
+
+  test('Search opens empty in both layouts after playing a result', async () => {
+    const { baseElement } = await openSearch();
+    tapBothLayouts();
+    fireEvent.click(screen.getByText('Abbey Road'));
+    await waitFor(() => expect(onTiles()).toBe(true));
+    click(/Search$/);
+    expectBothLayoutsEmpty(baseElement);
+  });
+
+  test('Search opens empty in both layouts after Exit and return', async () => {
+    const first = await openSearch();
+    tapBothLayouts();
+    click('Exit');
     first.unmount();
 
-    renderBig();
+    const { baseElement } = renderBig();
     click(/Search$/);
-    expect(screen.getByTestId('big-taps')).toHaveTextContent('A–F A–F');
-    expect(screen.getByText('The Beatles')).toBeInTheDocument();
+    expectBothLayoutsEmpty(baseElement);
   });
 
   test('the layout switch offers six ranges, each layout keeping its own search', async () => {
@@ -280,6 +312,8 @@ describe('range search', () => {
     click('Switch to 4 ranges');
     expect(baseElement.querySelectorAll('.big-key')).toHaveLength(4);
     expect(screen.getByTestId('big-taps')).toHaveTextContent('A–F');
+    click('Switch to 6 ranges');
+    expect(screen.getByTestId('big-taps')).toHaveTextContent('A–D E–H');
   });
 
   test.each([
@@ -307,6 +341,7 @@ describe('range search', () => {
     fireEvent.click(screen.getByText('Abbey Road'));
     expect(await screen.findByText('Couldn’t play that')).toBeInTheDocument();
     expect(screen.getByText('Abbey Road')).toBeInTheDocument();
+    expect(screen.getByTestId('big-taps').textContent).toBe('A–F');
     // The message goes away as soon as the search changes.
     key('A–F');
     expect(screen.queryByText('Couldn’t play that')).not.toBeInTheDocument();

@@ -10,6 +10,7 @@ import { TILES, TILE_COLUMNS } from '../big/bigConfig';
 import { fetchTracks, playTracks } from '../big/playNow';
 import { useWakeLock } from '../big/useWakeLock';
 import BigSearch from '../big/BigSearch';
+import { useBigSearchStore } from '../big/bigSearchStore';
 import BigFavorites from '../big/BigFavorites';
 import BigRecent from '../big/BigRecent';
 
@@ -69,6 +70,11 @@ const BigButtons = () => {
     }
   };
 
+  const openSearch = () => {
+    useBigSearchStore.getState().reset();
+    show('search');
+  };
+
   const tiles = {
     playPause: {
       icon: isPlaying ? '⏸' : '▶',
@@ -83,7 +89,7 @@ const BigButtons = () => {
       disabled: queueEmpty,
       onClick: () => usePlayerStore.getState().playNext({ manual: true }),
     },
-    search: { icon: '🔍', label: 'Search', onClick: () => show('search') },
+    search: { icon: '🔍', label: 'Search', onClick: openSearch },
     favorites: { icon: '★', label: 'Favorites', onClick: () => show('favorites') },
     recent: { icon: '🕘', label: 'Recent', onClick: () => show('recent') },
     surprise: {
