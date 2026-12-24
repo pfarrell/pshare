@@ -161,6 +161,8 @@ export async function cleanupFixtures(): Promise<void> {
   }
 
   await db.deleteFrom('tracks').where('title', 'like', like).execute()
+  // Tracks a test has retitled are only findable through their fixture album.
+  if (albumIds.length > 0) await db.deleteFrom('tracks').where('album_id', 'in', albumIds).execute()
   if (albumIds.length > 0) await db.deleteFrom('logs').where('album_id', 'in', albumIds).execute()
   if (albumIds.length > 0) await db.deleteFrom('albums').where('id', 'in', albumIds).execute()
   await db.deleteFrom('media_files').where('name', 'like', like).execute()

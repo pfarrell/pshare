@@ -5,6 +5,7 @@ import { filterQuery } from '../services/searchQuery.js'
 import { logService } from '../services/logService.js'
 import { extractIpAddress } from '../utils/requestIp.js'
 import { resolveProfileTagIds } from '../services/profileFilter.js'
+import { requireAuth } from '../middleware/auth.js'
 import { isSpotifyConfigured, searchSpotify, SpotifyRateLimitError } from '../services/spotify.js'
 import { filterRelevantArtists, spotifyLibraryMatcher, withNullLocalIds, type AnnotatedSpotifyResult } from '../services/spotifyLibraryMatch.js'
 import { spotifySearchScorer, withNullScores, type ScoredSpotifyResult } from '../services/spotifySearchScore.js'
@@ -157,6 +158,26 @@ export async function handleSearchRequest(c: Context) {
 }
 
 search.get('/', handleSearchRequest)
+
+const KEYPAD_MAX_TAPS = 64
+const KEYPAD_SONG_LIMIT = 4
+const KEYPAD_TAP = /^[a-z0-9]{1,36}$/
+
+// GET /search/keypad?taps=abcdef,ghijkl&profileId= — songs for Big Buttons
+// letter-range search (#96): each comma-separated set is the characters one tap
+// covers. Called on every tap from the second, so it writes no logs row.
+search.get('/keypad', requireAuth, async (c) => {
+  const taps = (c.req.query('taps') ?? '').split(',')
+  if (taps.length < 2 || taps.length > KEYPAD_MAX_TAPS || !taps.every((set) => KEYPAD_TAP.test(set))) {
+    return c.json({ error: `taps must be 2 to ${KEYPAD_MAX_TAPS} comma-separated sets of a-z0-9` }, 400)
+  }
+
+  const tagIds = await resolveProfileTagIds(c.req.query('profileId'))
+  const ids = await searchService.findKeypadTrackIds(taps, c.get('user' as never)['id'], KEYPAD_SONG_LIMIT, tagIds)
+  // fetchTracksByIds answers in database order, so restore the ranking.
+  const byId = new Map((await searchService.fetchTracksByIds(ids, c)).map((t) => [t.id, t]))
+  return c.json({ tracks: ids.map((id) => byId.get(id)).filter(Boolean) })
+})
 
 // GET /search/spotify?q= — Spotify catalog matches for the "Spotify" section
 // below local results. Uses the raw query (quotes stripped), not the
