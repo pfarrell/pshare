@@ -50,7 +50,7 @@ const BigButtons = () => {
     const attempt = latestPlay.current;
     const visit = viewVisit.current;
     setMessage('');
-    setBusyKey(target.kind === 'surprise' ? 'surprise' : `${target.kind}:${target.id}`);
+    setBusyKey(`${target.kind}:${target.id}`);
     try {
       const tracks = await fetchTracks(target);
       if (attempt !== latestPlay.current) return;
@@ -64,7 +64,7 @@ const BigButtons = () => {
     } catch (error) {
       console.error('Failed to play:', error);
       if (attempt !== latestPlay.current) return;
-      setMessage(target.kind === 'surprise' ? 'Surprise isn’t available' : 'Couldn’t play that');
+      setMessage('Couldn’t play that');
     } finally {
       if (attempt === latestPlay.current) setBusyKey(null);
     }
@@ -83,6 +83,12 @@ const BigButtons = () => {
       disabled: queueEmpty && !isPlaying,
       onClick: () => usePlayerStore.getState().togglePlayPause(),
     },
+    back: {
+      icon: '⏮',
+      label: 'Back',
+      disabled: queueEmpty,
+      onClick: () => usePlayerStore.getState().playPrev(),
+    },
     next: {
       icon: '⏭',
       label: 'Next',
@@ -92,11 +98,6 @@ const BigButtons = () => {
     search: { icon: '🔍', label: 'Search', onClick: openSearch },
     favorites: { icon: '★', label: 'Favorites', onClick: () => show('favorites') },
     recent: { icon: '🕘', label: 'Recent', onClick: () => show('recent') },
-    surprise: {
-      icon: '🎲',
-      label: busyKey === 'surprise' ? 'Loading…' : 'Surprise',
-      onClick: () => play({ kind: 'surprise' }),
-    },
   };
 
   const shared = { busyKey, message, onEdit: () => setMessage(''), onPick: play, onClose: () => show('home'), onExit: exit };

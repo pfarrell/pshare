@@ -14,7 +14,9 @@ vi.mock('../services/api', () => ({
     getNewestAlbums: vi.fn(),
     getPlaylists: vi.fn(),
     getFavorites: vi.fn(),
-    getSurprise: vi.fn(),
+    getRecentAlbums: vi.fn(),
+    getRecentPlaylists: vi.fn(),
+    getRecentCollections: vi.fn(),
     getAlbum: vi.fn(),
     getPlaylist: vi.fn(),
     getRandomScopeTracks: vi.fn(),
@@ -39,7 +41,7 @@ const renderBig = (entries = ['/', '/big'], index = entries.length - 1) =>
 
 const button = (name) => screen.getByRole('button', { name });
 const click = (name) => fireEvent.click(button(name));
-const onTiles = () => screen.queryByRole('button', { name: /Surprise$/ }) !== null;
+const onTiles = () => document.querySelector('.big-tiles') !== null;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -54,6 +56,7 @@ beforeEach(() => {
     setQueueSource: vi.fn(),
     togglePlayPause: vi.fn(),
     playNext: vi.fn(),
+    playPrev: vi.fn(),
     unlockForGesture: vi.fn(),
   });
   usePlayerStore.setState({ ...actions, currentTrack: null, isPlaying: false, playlist: [] });
@@ -62,7 +65,9 @@ beforeEach(() => {
   ] });
   apiService.getPlaylists.mockResolvedValue({ data: [{ id: 30, name: 'Beach Day' }] });
   apiService.getFavorites.mockResolvedValue({ data: [] });
-  apiService.getSurprise.mockResolvedValue({ data: { tracks: [track(1), track(2)] } });
+  apiService.getRecentAlbums.mockResolvedValue({ data: [] });
+  apiService.getRecentPlaylists.mockResolvedValue({ data: [] });
+  apiService.getRecentCollections.mockResolvedValue({ data: [] });
   apiService.getAlbum.mockResolvedValue({ data: { tracks: [track(3)] } });
   apiService.getPlaylist.mockResolvedValue({ data: { playlist: { id: 30, name: 'Beach Day' }, tracks: [track(4)] } });
   apiService.getRandomScopeTracks.mockResolvedValue({ data: { tracks: [track(5)] } });
@@ -78,7 +83,8 @@ describe('main screen', () => {
   test('shows the six tiles in fixed order', () => {
     const { baseElement } = renderBig();
     const tiles = [...baseElement.querySelectorAll('.big-tile')].map((t) => t.lastChild.textContent);
-    expect(tiles).toEqual(['Play', 'Next', 'Search', 'Favorites', 'Recent', 'Surprise']);
+    expect(tiles).toEqual(['Play', 'Search', 'Back', 'Next', 'Recent', 'Favorites']);
+    expect(screen.queryByRole('button', { name: /Surprise/ })).not.toBeInTheDocument();
     expect(screen.getByText('Nothing playing')).toBeInTheDocument();
   });
 
@@ -100,14 +106,16 @@ describe('main screen', () => {
     expect(screen.getByText('Orphan')).toBeInTheDocument();
   });
 
-  test('Play and Next are disabled until there are tracks to play', () => {
+  test('Play, Back and Next are disabled until there are tracks to play', () => {
     renderBig();
     expect(button(/Play$/)).toBeDisabled();
     expect(button(/Next$/)).toBeDisabled();
+    expect(button(/Back$/)).toBeDisabled();
     expect(button(/Search$/)).toBeEnabled();
     act(() => usePlayerStore.setState({ playlist: [track(1)] }));
     expect(button(/Play$/)).toBeEnabled();
     expect(button(/Next$/)).toBeEnabled();
+    expect(button(/Back$/)).toBeEnabled();
   });
 
   test('Play/Pause and Next drive the player', () => {
@@ -119,22 +127,12 @@ describe('main screen', () => {
     expect(actions.playNext).toHaveBeenCalledWith({ manual: true });
   });
 
-  test('Surprise plays the tracks from GET /surprise', async () => {
+  test('Back goes to the previous track', () => {
+    usePlayerStore.setState({ playlist: [track(1), track(2)] });
     renderBig();
-    click(/Surprise$/);
-    expect(actions.unlockForGesture).toHaveBeenCalled();
-    await playedWith([track(1), track(2)]);
-    expect(actions.setQueueSource).not.toHaveBeenCalled();
-  });
-
-  test('Surprise says so when the server sends no tracks', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    // What GET /surprise answers on main today: the playlist list.
-    apiService.getSurprise.mockResolvedValue({ data: [{ id: 1, name: 'x' }] });
-    renderBig();
-    click(/Surprise$/);
-    expect(await screen.findByText('Surprise isn’t available')).toBeInTheDocument();
-    expect(actions.addTracks).not.toHaveBeenCalled();
+    click(/Back$/);
+    expect(actions.playPrev).toHaveBeenCalledTimes(1);
+    expect(actions.playNext).not.toHaveBeenCalled();
   });
 
   test('Exit goes back to where the user was', () => {
@@ -176,7 +174,7 @@ describe('the overlay', () => {
   });
 });
 
-describe('favorites and recent', () => {
+describe('favorites', () => {
   test('Favorites lists large rows in the order served, and plays each kind', async () => {
     apiService.getFavorites.mockResolvedValue({ data: [
       { kind: 'collection', item: { id: 40, name: 'Summer' } },
@@ -201,16 +199,6 @@ describe('favorites and recent', () => {
     await playedWith([expect.objectContaining({ id: 6 })]);
   });
 
-  test('Recent lists newest albums, follows the profile filter and plays one in order', async () => {
-    useProfileFilterStore.setState({ activeProfileId: 2 });
-    renderBig();
-    click(/Recent$/);
-    fireEvent.click(await screen.findByText('Abbey Road'));
-    expect(apiService.getNewestAlbums).toHaveBeenCalledWith(30, 0, 2);
-    await playedWith([track(3)]);
-    expect(actions.setQueueSource).toHaveBeenCalledWith({ type: 'album', id: 10 });
-  });
-
   test('a failed list offers a retry, and Back returns to the tiles', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     apiService.getFavorites.mockRejectedValueOnce(new Error('offline'));
@@ -220,6 +208,149 @@ describe('favorites and recent', () => {
     expect(await screen.findByText('Nothing here yet.')).toBeInTheDocument();
     click('Back');
     expect(onTiles()).toBe(true);
+  });
+});
+
+describe('recent', () => {
+  const lists = () => [
+    apiService.getNewestAlbums, apiService.getRecentAlbums,
+    apiService.getRecentPlaylists, apiService.getRecentCollections,
+  ];
+  const rowsOf = (root) => [...root.querySelectorAll('.big-scroll .big-row')].map((row) => [
+    row.querySelector('.big-row-title').textContent,
+    row.querySelector('.big-row-subtitle')?.textContent,
+  ]);
+  const titles = (root) => rowsOf(root).map(([title]) => title);
+  const openRecent = async () => {
+    const view = renderBig();
+    click(/Recent$/);
+    await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument());
+    return view;
+  };
+
+  beforeEach(() => {
+    apiService.getRecentAlbums.mockResolvedValue({ data: [
+      { id: 11, title: 'Kind of Blue', artist: { id: 21, name: 'Miles Davis' } },
+    ] });
+    apiService.getRecentPlaylists.mockResolvedValue({ data: [{ id: 30, name: 'Beach Day' }] });
+    apiService.getRecentCollections.mockResolvedValue({ data: [{ id: 40, name: 'Summer' }] });
+  });
+
+  test('mixes added and played, each row labelled with its kind', async () => {
+    const { baseElement } = await openRecent();
+    expect(rowsOf(baseElement).sort()).toEqual([
+      ['Abbey Road', 'Album · The Beatles'],
+      ['Beach Day', 'Playlist'],
+      ['Kind of Blue', 'Album · Miles Davis'],
+      ['Miles Davis', 'Artist'],
+      ['Summer', 'Collection'],
+      ['The Beatles', 'Artist'],
+    ]);
+    expect(apiService.getNewestAlbums).toHaveBeenCalledWith(30, 0, null);
+    expect(apiService.getRecentAlbums).toHaveBeenCalledWith(30, null);
+    expect(apiService.getRecentPlaylists).toHaveBeenCalledWith(30);
+    expect(apiService.getRecentCollections).toHaveBeenCalledWith(30);
+  });
+
+  test.each([
+    ['The Beatles', () => apiService.getRandomScopeTracks, ['artist', 20], 5, { type: 'artist', id: 20 }],
+    ['Summer', () => apiService.getRandomScopeTracks, ['collection', 40], 5, { type: 'collection', id: 40 }],
+    ['Abbey Road', () => apiService.getAlbum, [10, { summary: false }], 3, { type: 'album', id: 10 }],
+    ['Beach Day', () => apiService.getPlaylist, [30], 4, { type: 'playlist', id: 30 }],
+  ])('tapping %s plays it and returns to the tiles', async (name, fetcher, args, trackId, source) => {
+    await openRecent();
+    fireEvent.click(screen.getByText(name));
+    expect(actions.unlockForGesture).toHaveBeenCalled();
+    await waitFor(() => expect(onTiles()).toBe(true));
+    expect(fetcher()).toHaveBeenCalledWith(...args);
+    expect(actions.addTracks).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: trackId })], false, { flashActivity: true, playImmediately: true },
+    );
+    expect(actions.setQueueSource).toHaveBeenCalledWith(source);
+  });
+
+  test('rows stay put while the list is open', async () => {
+    let releaseAlbum;
+    apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { releaseAlbum = resolve; }));
+    const { baseElement } = await openRecent();
+    const before = titles(baseElement);
+    fireEvent.click(screen.getByText('Abbey Road'));
+    act(() => usePlayerStore.setState({ playlist: [track(1)], isPlaying: true }));
+    expect(titles(baseElement)).toEqual(before);
+    await act(async () => releaseAlbum({ data: { tracks: [] } }));
+    expect(screen.getByText('Nothing to play there')).toBeInTheDocument();
+    expect(titles(baseElement)).toEqual(before);
+    lists().forEach((list) => expect(list).toHaveBeenCalledTimes(1));
+  });
+
+  test('each opening draws a new mix', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { baseElement } = await openRecent();
+    const first = titles(baseElement);
+    click('Back');
+    random.mockReturnValue(0.999);
+    click(/Recent$/);
+    await screen.findByText('Summer');
+    expect(titles(baseElement)).not.toEqual(first);
+    expect([...titles(baseElement)].sort()).toEqual([...first].sort());
+    lists().forEach((list) => expect(list).toHaveBeenCalledTimes(2));
+    random.mockRestore();
+  });
+
+  test('with a profile filter, albums and artists follow it and the rest are left out', async () => {
+    useProfileFilterStore.setState({ activeProfileId: 2 });
+    const { baseElement } = await openRecent();
+    expect(apiService.getNewestAlbums).toHaveBeenCalledWith(30, 0, 2);
+    expect(apiService.getRecentAlbums).toHaveBeenCalledWith(30, 2);
+    expect(apiService.getRecentPlaylists).not.toHaveBeenCalled();
+    expect(apiService.getRecentCollections).not.toHaveBeenCalled();
+    expect(titles(baseElement).sort()).toEqual(['Abbey Road', 'Kind of Blue', 'Miles Davis', 'The Beatles']);
+  });
+
+  test.each([
+    ['fails', () => Promise.reject(new Error('offline'))],
+    ['answers with something else', () => Promise.resolve({ data: '<html>' })],
+  ])('when one request %s, lists what did load', async (_, bad) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    apiService.getRecentAlbums.mockImplementation(bad);
+    const { baseElement } = await openRecent();
+    expect(titles(baseElement).sort()).toEqual(['Abbey Road', 'Beach Day', 'Summer', 'The Beatles']);
+    expect(screen.queryByText(/Tap to retry/)).not.toBeInTheDocument();
+  });
+
+  test('when every request fails, offers a retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    lists().forEach((list) => list.mockRejectedValueOnce(new Error('offline')));
+    await openRecent();
+    fireEvent.click(screen.getByText(/Tap to retry/));
+    expect(await screen.findByText('Summer')).toBeInTheDocument();
+    expect(screen.queryByText(/Tap to retry/)).not.toBeInTheDocument();
+  });
+
+  test('when nothing loaded and one request failed, offers a retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    lists().forEach((list) => list.mockResolvedValue({ data: [] }));
+    apiService.getRecentPlaylists.mockRejectedValue(new Error('offline'));
+    await openRecent();
+    expect(screen.getByText(/Tap to retry/)).toBeInTheDocument();
+  });
+
+  test('says so when there is nothing recent', async () => {
+    lists().forEach((list) => list.mockResolvedValue({ data: [] }));
+    await openRecent();
+    expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
+  });
+
+  test('a slow first load cannot reshuffle the list after a newer one', async () => {
+    let releaseFirst;
+    apiService.getRecentCollections
+      .mockImplementationOnce(() => new Promise((resolve) => { releaseFirst = resolve; }));
+    renderBig();
+    click(/Recent$/);
+    act(() => useProfileFilterStore.setState({ activeProfileId: 2 }));
+    await screen.findByText('Abbey Road');
+    await act(async () => releaseFirst({ data: [{ id: 40, name: 'Summer' }] }));
+    expect(screen.queryByText('Summer')).not.toBeInTheDocument();
   });
 });
 

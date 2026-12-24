@@ -1,31 +1,53 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { apiService } from '../services/api';
 import { useProfileFilterStore } from '../stores/profileFilterStore';
+import { RECENT_FETCH_SIZE } from './bigConfig';
+import { mixRecent } from './recentMix';
 import BigList from './BigList';
 
-export const RECENT_SIZE = 30;
+const listFrom = async (request) => {
+  const { data } = await request;
+  if (!Array.isArray(data)) throw new Error('Expected a list');
+  return data;
+};
 
-// Newest albums, following the profile filter like the Recent page.
+// Recently added and played things, mixed anew on each opening.
 const BigRecent = ({ busyKey, message, onPick, onClose, onExit }) => {
   const props = { busyKey, message, onPick, onClose, onExit };
   const profileId = useProfileFilterStore((s) => s.activeProfileId);
   const [state, setState] = useState({ rows: [], loading: true, error: false });
+  // Only the latest load may fill the list, so rows never reshuffle under a tap.
+  const latestLoad = useRef(0);
 
   const load = useCallback(async () => {
+    latestLoad.current += 1;
+    const attempt = latestLoad.current;
     setState({ rows: [], loading: true, error: false });
-    try {
-      const { data } = await apiService.getNewestAlbums(RECENT_SIZE, 0, profileId);
-      const rows = data.map((album) => ({
-        key: `album:${album.id}`,
-        title: album.title || 'Untitled',
-        subtitle: album.artist?.name ?? '',
-        target: { kind: 'album', id: album.id },
-      }));
-      setState({ rows, loading: false, error: false });
-    } catch (error) {
-      console.error('Failed to load recent albums:', error);
-      setState({ rows: [], loading: false, error: true });
+    const requests = {
+      addedAlbums: () => apiService.getNewestAlbums(RECENT_FETCH_SIZE, 0, profileId),
+      playedAlbums: () => apiService.getRecentAlbums(RECENT_FETCH_SIZE, profileId),
+    };
+    // These two can't be filtered, so a profile filter leaves them out.
+    if (!profileId) {
+      requests.playlists = () => apiService.getRecentPlaylists(RECENT_FETCH_SIZE);
+      requests.collections = () => apiService.getRecentCollections(RECENT_FETCH_SIZE);
     }
+    const names = Object.keys(requests);
+    const results = await Promise.allSettled(names.map((name) => listFrom(requests[name]())));
+    if (attempt !== latestLoad.current) return;
+
+    const lists = {};
+    let failed = false;
+    results.forEach((result, i) => {
+      if (result.status === 'fulfilled') {
+        lists[names[i]] = result.value;
+      } else {
+        failed = true;
+        console.error(`Failed to load recent ${names[i]}:`, result.reason);
+      }
+    });
+    const rows = mixRecent(lists);
+    setState({ rows, loading: false, error: failed && !rows.length });
   }, [profileId]);
 
   useEffect(() => { load(); }, [load]);
