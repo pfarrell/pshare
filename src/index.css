@@ -4895,7 +4895,8 @@ body:has(.jukebox-app) {
 
 .big-home, .big-search, .big-list { height: 100%; display: flex; flex-direction: column; }
 
-.big-now { flex: 0 0 28%; min-height: 0; display: flex; align-items: center; gap: 12px; padding: 8px; }
+/* No top or right padding: Exit sits in the same corner on every view. */
+.big-now { flex: 0 0 28%; min-height: 0; display: flex; align-items: center; gap: 12px; padding: 0 0 8px 8px; }
 .big-art { height: 100%; max-height: 128px; aspect-ratio: 1; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
 .big-track { flex: 1; min-width: 0; }
 .big-title, .big-artist { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -4930,8 +4931,15 @@ body:has(.jukebox-app) {
 .big-actions { flex: 0 0 68px; display: flex; }
 .big-mode .big-action { flex: 1; font-size: 1.2rem; font-weight: 700; background: #3f1d1d; }
 .big-mode .big-action:last-child { background: #26303a; }
+.big-mode .big-action:active { background: #7c3aed; }
 
 .big-list-title { font-size: 1.4rem; font-weight: 700; }
 .big-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .big-mode .big-scroll .big-row { height: 72px; }
 .big-empty { padding: 1rem; font-size: 1.2rem; color: #cbd5e1; }
+/* A short browser window can't hold four 64px rows above the keys. */
+@media (max-height: 600px) {
+  .big-rows > :nth-child(n + 4) { display: none; }
+  .big-mode .big-key { font-size: 1.6rem; line-height: 1.15; }
+  .big-key-extra { font-size: 0.9rem; }
+}

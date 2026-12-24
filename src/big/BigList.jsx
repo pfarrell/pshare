@@ -4,12 +4,12 @@ import BigRow from './BigRow';
 const BigList = ({ title, rows, loading, error, message, busyKey, onRetry, onPick, onClose, onExit }) => (
   <div className="big-list">
     <div className="big-bar">
-      <button type="button" className="big-bar-button" onClick={onExit}>Exit</button>
+      <button type="button" className="big-bar-button" onClick={onClose}>Back</button>
       <div className="big-status" role="status">
         <div className="big-list-title">{title}</div>
         {message && <div className="big-note">{message}</div>}
       </div>
-      <button type="button" className="big-bar-button" onClick={onClose}>Back</button>
+      <button type="button" className="big-bar-button" onClick={onExit}>Exit</button>
     </div>
     <div className="big-scroll">
       {loading && !rows.length && <p className="big-empty">Loading…</p>}

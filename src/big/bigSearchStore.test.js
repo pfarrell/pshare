@@ -19,15 +19,21 @@ test('taps, undo and clear are remembered across a page reload', async () => {
   expect((await fresh()).getState().taps).toEqual([]);
 });
 
-test('switching layout clears the taps; re-selecting it does not', async () => {
+test('each layout keeps its own search, also across a reload', async () => {
   const store = await fresh();
   store.getState().tap(1);
   store.getState().setLayout(4);
   expect(store.getState().taps).toEqual([1]);
   store.getState().setLayout(6);
   expect(store.getState()).toMatchObject({ layout: 6, taps: [] });
+  store.getState().tap(5);
   store.getState().setLayout(9);
   expect(store.getState().layout).toBe(6);
+  const reloaded = await fresh();
+  reloaded.getState().setLayout(4);
+  expect(reloaded.getState().taps).toEqual([1]);
+  reloaded.getState().setLayout(6);
+  expect(reloaded.getState().taps).toEqual([5]);
 });
 
 test.each([

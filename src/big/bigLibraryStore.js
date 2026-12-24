@@ -39,17 +39,34 @@ export const buildItems = ({ albums, playlists, favorites, includeOtherFavorites
   return [...items.values()];
 };
 
+// What the last load fetched, kept so favorites can be refreshed on their own.
+let loaded = { albums: [], playlists: [], favorites: [] };
+
 export const useBigLibraryStore = create((set, get) => ({
   key: null,
   items: [],
   status: 'idle', // idle | loading | ready | error
 
-  // Loads once per user and profile filter; results appear page by page.
+  // Loads names once per user and profile filter, page by page; favorites are
+  // fetched again on every call.
   load: async (userId, profileId = null) => {
     const key = `${userId}:${profileId ?? ''}`;
     const { key: loadedKey, status } = get();
-    if (key === loadedKey && (status === 'loading' || status === 'ready')) return;
-    set({ key, items: key === loadedKey ? get().items : [], status: 'loading' });
+    if (key === loadedKey && status === 'loading') return;
+    if (key === loadedKey && status === 'ready') {
+      try {
+        const { data } = await apiService.getFavorites();
+        if (get().key !== key || !Array.isArray(data)) return;
+        loaded = { ...loaded, favorites: data };
+        set({ items: buildItems({ ...loaded, includeOtherFavorites: !profileId }) });
+      } catch (error) {
+        console.error('Failed to refresh favorites:', error);
+      }
+      return;
+    }
+    // A retry keeps what already loaded until something newer replaces it.
+    const previous = key === loadedKey ? get().items : [];
+    set({ key, items: previous, status: 'loading' });
 
     const albums = [];
     let playlists = [];
@@ -57,10 +74,13 @@ export const useBigLibraryStore = create((set, get) => ({
     let failed = false;
     const publish = (nextStatus) => {
       if (get().key !== key) return;
-      set({
-        items: buildItems({ albums, playlists, favorites, includeOtherFavorites: !profileId }),
-        status: nextStatus,
-      });
+      loaded = { albums, playlists, favorites };
+      let items = buildItems({ ...loaded, includeOtherFavorites: !profileId });
+      if (nextStatus !== 'ready' && previous.length) {
+        const merged = new Map([...previous, ...items].map((item) => [`${item.kind}:${item.id}`, item]));
+        items = [...merged.values()];
+      }
+      set({ items, status: nextStatus });
     };
     const attempt = async (request) => {
       try {

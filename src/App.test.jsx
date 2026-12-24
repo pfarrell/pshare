@@ -100,6 +100,7 @@ describe('App: logged-in visitor at /jukebox/:token', () => {
 
   test('stays in the guest app instead of being redirected to the normal app', async () => {
     const { apiService } = await import('./services/api');
+    vi.spyOn(apiService, 'getFavorites').mockResolvedValue({ data: [] });
     apiService.getMe.mockResolvedValueOnce({ data: { user: { id: 2, username: 'pat', admin: false } } });
     window.history.pushState({}, '', '/jukebox/sometoken');
 
@@ -113,6 +114,7 @@ describe('App: logged-in visitor at /jukebox/:token', () => {
 
   test('keeps a logged-in visitor on a deep guest link too', async () => {
     const { apiService } = await import('./services/api');
+    vi.spyOn(apiService, 'getFavorites').mockResolvedValue({ data: [] });
     apiService.getMe.mockResolvedValueOnce({ data: { user: { id: 2, username: 'pat', admin: false } } });
     localStorage.setItem('jukebox-guest-name', 'Pat');
     window.history.pushState({}, '', '/jukebox/sometoken/playlists');
@@ -122,5 +124,37 @@ describe('App: logged-in visitor at /jukebox/:token', () => {
 
     expect(window.location.pathname).toBe('/jukebox/sometoken/playlists');
     expect(document.querySelector('.jukebox-guest')).toBeInTheDocument();
+  });
+});
+
+describe('App: /big (#90)', () => {
+  const originalPathname = window.location.pathname;
+
+  beforeEach(() => {
+    // jsdom doesn't implement Element.scrollTo, which ScrollToTop calls.
+    Element.prototype.scrollTo = () => {};
+  });
+
+  afterEach(() => {
+    delete Element.prototype.scrollTo;
+    window.history.pushState({}, '', originalPathname);
+  });
+
+  test('is behind login', async () => {
+    window.history.pushState({}, '', '/big');
+    render(<App />);
+    await waitFor(() => expect(window.location.pathname).toBe('/login'));
+    expect(document.querySelector('.big-mode')).toBeNull();
+  });
+
+  test('shows Big Buttons over the app when logged in', async () => {
+    const { apiService } = await import('./services/api');
+    vi.spyOn(apiService, 'getFavorites').mockResolvedValue({ data: [] });
+    apiService.getMe.mockResolvedValueOnce({ data: { user: { id: 1, username: 'pat' } } });
+    window.history.pushState({}, '', '/big');
+    render(<App />);
+    await waitFor(() => expect(document.querySelector('.big-mode')).not.toBeNull());
+    // The player footer stays mounted underneath.
+    expect(document.querySelector('.app-footer')).not.toBeNull();
   });
 });

@@ -14,7 +14,7 @@ const subtitleFor = (item) =>
 
 // Results in the top half, range buttons in the bottom half. Nothing moves or
 // changes meaning as results change.
-const BigSearch = ({ busyKey, message, onPick, onClose, onExit }) => {
+const BigSearch = ({ busyKey, message, onEdit, onPick, onClose, onExit }) => {
   const userId = useAuthStore((s) => s.user?.id);
   const profileId = useProfileFilterStore((s) => s.activeProfileId);
   const { items, status, load } = useBigLibraryStore();
@@ -26,16 +26,29 @@ const BigSearch = ({ busyKey, message, onPick, onClose, onExit }) => {
   const results = useMemo(() => searchByTaps(items, taps, ranges), [items, taps, ranges]);
   const layoutIds = Object.keys(LAYOUTS).map(Number);
   const nextLayout = layoutIds[(layoutIds.indexOf(layout) + 1) % layoutIds.length];
+  // An error message is about the last pick, so changing the search drops it.
+  const edit = (action) => {
+    onEdit();
+    action();
+  };
 
   let note = message;
   if (!note && status === 'loading') note = 'Loading names…';
+  if (!note && status === 'error') note = 'Couldn’t load all names';
   if (!note && taps.length && !results.length && status === 'ready') note = 'No matches';
 
   return (
     <div className="big-search">
       <div className="big-half big-results">
         <div className="big-bar">
-          <button type="button" className="big-bar-button" onClick={onExit}>Exit</button>
+          <button
+            type="button"
+            className="big-bar-button"
+            aria-label={`Switch to ${nextLayout} ranges`}
+            onClick={() => setLayout(nextLayout)}
+          >
+            {layout} keys
+          </button>
           <div className="big-status" role="status">
             <div className="big-taps" data-testid="big-taps">
               <span>{taps.length ? taps.map((t) => ranges[t].label).join('  ') : 'Tap each letter’s range'}</span>
@@ -45,14 +58,7 @@ const BigSearch = ({ busyKey, message, onPick, onClose, onExit }) => {
           {status === 'error' && (
             <button type="button" className="big-bar-button" onClick={() => load(userId, profileId)}>Retry</button>
           )}
-          <button
-            type="button"
-            className="big-bar-button"
-            aria-label={`Switch to ${nextLayout} ranges`}
-            onClick={() => setLayout(nextLayout)}
-          >
-            {layout} keys
-          </button>
+          <button type="button" className="big-bar-button" onClick={onExit}>Exit</button>
         </div>
         <div className="big-rows">
           {Array.from({ length: RESULT_ROWS }, (_, i) => {
@@ -73,15 +79,15 @@ const BigSearch = ({ busyKey, message, onPick, onClose, onExit }) => {
       <div className="big-half big-keys">
         <div className="big-ranges" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
           {ranges.map((range, i) => (
-            <button type="button" key={range.label} className="big-key" onClick={() => tap(i)}>
+            <button type="button" key={range.label} className="big-key" onClick={() => edit(() => tap(i))}>
               <span>{range.label}</span>
               {range.extra && <span className="big-key-extra">{range.extra}</span>}
             </button>
           ))}
         </div>
         <div className="big-actions">
-          <button type="button" className="big-action" onClick={undo}>⌫ Undo</button>
-          <button type="button" className="big-action" onClick={clear}>Clear</button>
+          <button type="button" className="big-action" onClick={() => edit(undo)}>⌫ Undo</button>
+          <button type="button" className="big-action" onClick={() => edit(clear)}>Clear</button>
           <button type="button" className="big-action" onClick={onClose}>Close</button>
         </div>
       </div>

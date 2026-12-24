@@ -103,3 +103,33 @@ test('a slow load for an old filter does not overwrite the new one', async () =>
   expect(useBigLibraryStore.getState().key).toBe('7:2');
   expect(byKey()['album:42']).toBeUndefined();
 });
+
+test('reopening search refreshes favorites without reloading the names', async () => {
+  await useBigLibraryStore.getState().load(7);
+  apiService.getFavorites.mockResolvedValue({ data: [{ kind: 'playlist', item: { id: 3, name: 'Road' } }] });
+  await useBigLibraryStore.getState().load(7);
+  expect(byKey()['playlist:3'].favorite).toBe(true);
+  expect(byKey()['album:1']).toBeDefined();
+  expect(apiService.getNewestAlbums).toHaveBeenCalledTimes(1);
+});
+
+test('a failed favorites refresh keeps the names', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  await useBigLibraryStore.getState().load(7);
+  apiService.getFavorites.mockRejectedValue(new Error('offline'));
+  await useBigLibraryStore.getState().load(7);
+  expect(byKey()['album:1']).toBeDefined();
+  expect(useBigLibraryStore.getState().status).toBe('ready');
+});
+
+test('a retry that fails again keeps what had loaded before', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const full = Array.from({ length: ALBUM_PAGE_SIZE }, (_, i) => album(i + 1));
+  apiService.getNewestAlbums
+    .mockResolvedValueOnce({ data: full })
+    .mockRejectedValue(new Error('offline'));
+  await useBigLibraryStore.getState().load(7);
+  await useBigLibraryStore.getState().load(7);
+  expect(byKey()['album:1']).toBeDefined();
+  expect(useBigLibraryStore.getState().status).toBe('error');
+});

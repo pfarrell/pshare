@@ -6,7 +6,8 @@ import BigList from './BigList';
 export const RECENT_SIZE = 30;
 
 // Newest albums, following the profile filter like the Recent page.
-const BigRecent = (props) => {
+const BigRecent = ({ busyKey, message, onPick, onClose, onExit }) => {
+  const props = { busyKey, message, onPick, onClose, onExit };
   const profileId = useProfileFilterStore((s) => s.activeProfileId);
   const [state, setState] = useState({ rows: [], loading: true, error: false });
 

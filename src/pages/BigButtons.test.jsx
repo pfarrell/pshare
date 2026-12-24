@@ -136,6 +136,32 @@ describe('main screen', () => {
   });
 });
 
+describe('the overlay', () => {
+  test('is portaled to <body>, over the header and footer', () => {
+    const { container, baseElement } = renderBig();
+    expect(container.querySelector('.big-mode')).toBeNull();
+    expect(baseElement.querySelector(':scope > .big-mode')).not.toBeNull();
+  });
+
+  test('keeps the screen awake while open', async () => {
+    const release = vi.fn(() => Promise.resolve());
+    const request = vi.fn(() => Promise.resolve({ release }));
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+    renderBig(['/recent', '/big']);
+    await waitFor(() => expect(request).toHaveBeenCalledWith('screen'));
+    click('Exit');
+    expect(release).toHaveBeenCalled();
+    delete navigator.wakeLock;
+  });
+
+  test.each([[/Search$/], [/Favorites$/], [/Recent$/]])('Exit stays last in the top bar after %s', async (tile) => {
+    const { baseElement } = renderBig();
+    click(tile);
+    expect(baseElement.querySelector('.big-bar').lastChild).toHaveTextContent('Exit');
+    await act(async () => {});
+  });
+});
+
 describe('favorites and recent', () => {
   test('Favorites lists large rows in the order served, and plays each kind', async () => {
     apiService.getFavorites.mockResolvedValue({ data: [
@@ -231,7 +257,7 @@ describe('range search', () => {
     expect(screen.getByText('The Beatles')).toBeInTheDocument();
   });
 
-  test('the layout switch offers six ranges and starts over', async () => {
+  test('the layout switch offers six ranges, each layout keeping its own search', async () => {
     const { baseElement } = await openSearch();
     key('A–F');
     click('Switch to 6 ranges');
@@ -242,6 +268,7 @@ describe('range search', () => {
     expect(titles(baseElement)).toEqual(['Beach Day', 'The Beatles']);
     click('Switch to 4 ranges');
     expect(baseElement.querySelectorAll('.big-key')).toHaveLength(4);
+    expect(screen.getByTestId('big-taps')).toHaveTextContent('A–F');
   });
 
   test.each([
@@ -269,6 +296,10 @@ describe('range search', () => {
     fireEvent.click(screen.getByText('Abbey Road'));
     expect(await screen.findByText('Couldn’t play that')).toBeInTheDocument();
     expect(screen.getByText('Abbey Road')).toBeInTheDocument();
+    // The message goes away as soon as the search changes.
+    key('A–F');
+    expect(screen.queryByText('Couldn’t play that')).not.toBeInTheDocument();
+    expect(screen.getByText(/found$/)).toBeInTheDocument();
   });
 
   test('only the latest tapped row plays', async () => {
@@ -313,7 +344,9 @@ describe('range search', () => {
     apiService.getNewestAlbums.mockRejectedValueOnce(new Error('offline'));
     renderBig();
     click(/Search$/);
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByText('Couldn’t load all names')).toBeInTheDocument();
+    fireEvent.click(retry);
     await waitFor(() => expect(useBigLibraryStore.getState().status).toBe('ready'));
   });
 });
