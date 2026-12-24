@@ -406,6 +406,14 @@ describe('song search', () => {
     await act(async () => {});
   });
 
+  test('never sends more taps than the server accepts', async () => {
+    useBigSearchStore.setState({ layout: 4, taps: Array(70).fill(0) });
+    await openSearch();
+    await waitFor(() => expect(apiService.searchKeypad).toHaveBeenCalled());
+    expect(apiService.searchKeypad.mock.calls.at(-1)[0]).toHaveLength(64);
+    await act(async () => {});
+  });
+
   test('two name rows and two song rows that never mix', async () => {
     apiService.searchKeypad.mockResolvedValue({ data: { tracks: [
       song(7, 'Beautiful Day'), song(8, 'Bad'), song(9, 'Bed'),

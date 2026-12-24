@@ -200,3 +200,18 @@ test('tracks.title_keys follows a new and a renamed track', async () => {
   await db.updateTable('tracks').set({ title: 'Straße #9' }).where('id', '=', track.id).execute()
   assert.equal(await read(), 'strasse 9')
 })
+
+test('tracks.title_keys splits words as the browser does for names', async () => {
+  // Dynamic import of a computed URL: the frontend file is outside this project's tsc root.
+  const { toWords } = await import(new URL('../../../src/big/rangeMatch.js', import.meta.url).href)
+  const { song } = await setup('keypad-parity')
+  const titles = [
+    'Wait…What', 'Wait‥What', 'Wait․ What', '終わり。Start', 'Love©Hate', 'Love®Hate', 'Fellini 8½', '1¼Mile', 'Two⅓Three',
+    'R.E.M.', 'Don’t ‘Stop’', 'Rock\'n\'Roll', 'AC/DC', 'Ænima (Œuvre)', 'Sigur Rós – Ágætis', 'Beyonce\u0301', 'Łódź Đorđe Þór',
+  ]
+  for (const title of titles) {
+    const track = await song(title)
+    const row = await db.selectFrom('tracks').select('title_keys').where('id', '=', track.id).executeTakeFirstOrThrow()
+    assert.equal(row.title_keys, toWords(title).join(' '), title)
+  }
+})

@@ -22,6 +22,12 @@ export const runtimeCaching = [
     handler: 'NetworkOnly',
   },
   {
+    // Big Buttons song search: one URL per sequence of taps, so caching them
+    // would grow without limit for answers that are never asked for again.
+    urlPattern: /\/pshare\/api\/search\/keypad/,
+    handler: 'NetworkOnly',
+  },
+  {
     // Every other API read goes to the network first, so data changed a
     // moment ago (a new collection, a renamed album or artist, a play on
     // /log/admin) shows up on the very next request. The cached copy is used

@@ -4,9 +4,14 @@
 -- single spaces (the same rules as toWords in src/big/rangeMatch.js). Letters,
 -- not range codes, so the key ranges can change without another migration.
 -- The second lower() is for unaccent expansions that add capitals.
+-- unaccent would turn an ellipsis into periods (then removed, joining two
+-- words) and symbols like © and ½ into letters and digits, so those become
+-- spaces first, as they are in the browser.
 ALTER TABLE tracks ADD COLUMN title_keys text GENERATED ALWAYS AS (
   btrim(regexp_replace(
-    regexp_replace(lower(public.f_unaccent(lower(title))), '[''’‘.]', '', 'g'),
+    regexp_replace(lower(public.f_unaccent(
+      regexp_replace(lower(title), '[…‥․。©®¼½¾⅐-⅟]', ' ', 'g')
+    )), '[''’‘.]', '', 'g'),
     '[^a-z0-9]+', ' ', 'g'
   ))
 ) STORED;

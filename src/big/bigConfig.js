@@ -8,6 +8,8 @@ export const NAME_ROWS = 2;
 export const SONG_ROWS = 2;
 // Songs are searched on the server, from this many taps.
 export const SONG_MIN_TAPS = 2;
+// GET /search/keypad rejects more; no title needs this many to be the only match.
+export const SONG_MAX_TAPS = 64;
 
 // Main screen tiles, in fixed reading order.
 export const TILE_COLUMNS = 2;

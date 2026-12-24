@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiService } from '../services/api';
-import { SONG_MIN_TAPS } from './bigConfig';
+import { SONG_MAX_TAPS, SONG_MIN_TAPS } from './bigConfig';
 
 const NO_TRACKS = [];
 
@@ -10,7 +10,7 @@ const NO_TRACKS = [];
 export const useSongSearch = (taps, ranges, userId, profileId) => {
   const search = useMemo(
     () => (taps.length >= SONG_MIN_TAPS
-      ? { chars: taps.map((t) => ranges[t].chars), userId, profileId }
+      ? { chars: taps.slice(0, SONG_MAX_TAPS).map((t) => ranges[t].chars), userId, profileId }
       : null),
     [taps, ranges, userId, profileId],
   );
