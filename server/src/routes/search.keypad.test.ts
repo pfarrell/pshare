@@ -206,7 +206,8 @@ test('tracks.title_keys splits words as the browser does for names', async () =>
   const { toWords } = await import(new URL('../../../src/big/rangeMatch.js', import.meta.url).href)
   const { song } = await setup('keypad-parity')
   const titles = [
-    'Wait…What', 'Wait‥What', 'Wait․ What', '終わり。Start', 'Love©Hate', 'Love®Hate', 'Fellini 8½', '1¼Mile', 'Two⅓Three',
+    'Wait…What', 'Wait‥What', 'Wait․ What', '終わり。Start', '終わり｡Start', 'Mr．X', 'No﹒One', 'Wait︙What',
+    'Love©Hate', 'Love®Hate', 'Fellini 8½', '1¼Mile', 'Two⅓Three',
     'R.E.M.', 'Don’t ‘Stop’', 'Rock\'n\'Roll', 'AC/DC', 'Ænima (Œuvre)', 'Sigur Rós – Ágætis', 'Beyonce\u0301', 'Łódź Đorđe Þór',
   ]
   for (const title of titles) {
