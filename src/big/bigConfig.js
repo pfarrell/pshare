@@ -13,7 +13,18 @@ export const SONG_MAX_TAPS = 64;
 
 // Main screen tiles, in fixed reading order.
 export const TILE_COLUMNS = 2;
-export const TILES = ['playPause', 'next', 'search', 'favorites', 'recent', 'surprise'];
+export const TILES = ['playPause', 'search', 'back', 'next', 'recent', 'favorites'];
+
+// What a row is, as Favorites and Recent label it.
+export const KIND_LABEL = { artist: 'Artist', album: 'Album', track: 'Track', playlist: 'Playlist', collection: 'Collection' };
+
+// Recent: how many of each list to load, how many rows to show, and how many
+// of those each kind (artist, album, playlist, collection) gets.
+export const RECENT_FETCH_SIZE = 30;
+export const RECENT_ROWS = 12;
+export const RECENT_PER_KIND = 3;
+// A list that takes longer than this counts as failed, so it can't stall the rest.
+export const RECENT_TIMEOUT_MS = 10000;
 
 // Letter-range layouts. `chars` is every character a button stands for; digits
 // share the first button.

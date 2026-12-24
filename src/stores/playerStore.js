@@ -474,7 +474,7 @@ export const usePlayerStore = create((set, get) => ({
   },
 
   // For a gesture whose playback only starts after async work (a Big Buttons
-  // row or Surprise, which fetch their tracks first): unlock any element that
+  // row, which fetches its tracks first): unlock any element that
   // hasn't played yet while we're still inside the gesture. The active element
   // is only touched before anything has ever been loaded into it, so a real
   // track is never replaced.

@@ -1,8 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { apiService } from '../services/api';
+import { KIND_LABEL } from './bigConfig';
 import BigList from './BigList';
-
-const KIND_LABEL = { artist: 'Artist', album: 'Album', track: 'Track', playlist: 'Playlist', collection: 'Collection' };
 
 // The user's favorites, newest first (the order GET /favorites returns).
 const favoriteRows = (favorites) => favorites
