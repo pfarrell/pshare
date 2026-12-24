@@ -37,6 +37,8 @@ interface AlbumTable {
 interface TrackTable {
   id: Generated<number>
   title: string
+  // #96: generated from title (migration 071) for keypad search; never written.
+  title_keys: ColumnType<string | null, never, never>
   track_number: string | null
   release_year: string | null
   album_id: number
