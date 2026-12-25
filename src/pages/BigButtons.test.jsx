@@ -235,21 +235,38 @@ describe('favorites', () => {
   });
 
   // StrictMode (as main.jsx renders the app in dev) loads the list twice.
-  test('only the latest load fills the list, so rows never reshuffle', async () => {
-    const releases = [];
-    apiService.getFavorites.mockImplementation(() => new Promise((resolve) => { releases.push(resolve); }));
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
-    const { baseElement } = render(
+  const openTwice = () => {
+    const loads = [];
+    apiService.getFavorites.mockImplementation(
+      () => new Promise((resolve, reject) => { loads.push({ resolve, reject }); }),
+    );
+    const view = render(
       <StrictMode>
         <MemoryRouter initialEntries={['/big']}><BigButtons /></MemoryRouter>
       </StrictMode>
     );
     click(/Favorites$/);
-    expect(releases).toHaveLength(2);
-    await act(async () => releases[1]({ data: favorites }));
+    expect(loads).toHaveLength(2);
+    return { ...view, loads };
+  };
+
+  test('only the latest load fills the list, so rows never reshuffle', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { baseElement, loads } = openTwice();
+    await act(async () => loads[1].resolve({ data: favorites }));
     const before = titles(baseElement);
     random.mockReturnValue(0.999999);
-    await act(async () => releases[0]({ data: favorites }));
+    await act(async () => loads[0].resolve({ data: favorites }));
+    expect(titles(baseElement)).toEqual(before);
+  });
+
+  test('an earlier load failing late does not replace the list with a retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { baseElement, loads } = openTwice();
+    await act(async () => loads[1].resolve({ data: favorites }));
+    const before = titles(baseElement);
+    await act(async () => loads[0].reject(new Error('offline')));
+    expect(screen.queryByText(/Tap to retry/)).not.toBeInTheDocument();
     expect(titles(baseElement)).toEqual(before);
   });
 
