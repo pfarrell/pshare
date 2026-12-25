@@ -199,6 +199,33 @@ describe('the overlay', () => {
     expect(screen.getByText('home page')).toBeInTheDocument();
   });
 
+  // Abbey Road is served by both lists.
+  const pickWhileLoading = async (tile) => {
+    let release;
+    apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+    apiService.getFavorites.mockResolvedValue({ data: [
+      { kind: 'album', item: { id: 10, title: 'Abbey Road' } },
+    ] });
+    renderBig(['/recent', '/big']);
+    click(tile);
+    fireEvent.click(await screen.findByText('Abbey Road'));
+    click('Back');
+    return () => act(async () => release({ data: { tracks: [track(3)] } }));
+  };
+
+  test.each([[/Favorites$/], [/Recent$/]])('Back from %s while a row loads still plays it', async (tile) => {
+    const finishLoading = await pickWhileLoading(tile);
+    await finishLoading();
+    expect(actions.addTracks).toHaveBeenCalled();
+  });
+
+  test.each([[/Favorites$/], [/Recent$/]])('Back from %s then Exit cancels a loading row', async (tile) => {
+    const finishLoading = await pickWhileLoading(tile);
+    click('Exit');
+    await finishLoading();
+    expect(actions.addTracks).not.toHaveBeenCalled();
+  });
+
   test('the layout switch is last in Search’s top bar, even beside Retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     apiService.getNewestAlbums.mockRejectedValueOnce(new Error('offline'));
