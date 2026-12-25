@@ -14,8 +14,8 @@ const favoriteRows = (favorites) => favorites
   }));
 
 // All of the user's favorites, shuffled anew on each opening.
-const BigFavorites = ({ busyKey, message, onPick, onClose, onExit }) => {
-  const props = { busyKey, message, onPick, onClose, onExit };
+const BigFavorites = ({ busyKey, message, onPick, onClose }) => {
+  const props = { busyKey, message, onPick, onClose };
   const [state, setState] = useState({ rows: [], loading: true, error: false });
 
   // Only the latest load may fill the list, so rows never reshuffle under a tap.

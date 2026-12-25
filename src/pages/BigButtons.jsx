@@ -100,7 +100,7 @@ const BigButtons = () => {
     recent: { icon: '🕘', label: 'Recent', onClick: () => show('recent') },
   };
 
-  const shared = { busyKey, message, onEdit: () => setMessage(''), onPick: play, onClose: () => show('home'), onExit: exit };
+  const shared = { busyKey, message, onEdit: () => setMessage(''), onPick: play, onClose: () => show('home') };
   const artUrl = currentTrack?.image_path
     ? apiService.getImageUrl(currentTrack.image_path, 'album_small')
     : (currentTrack?.imageUrl ?? null);

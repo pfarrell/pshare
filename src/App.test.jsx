@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ScrollToTop } from './App';
 import App from './App';
@@ -136,6 +136,8 @@ describe('App: /big (#90)', () => {
   });
 
   afterEach(() => {
+    // Unmount first: effects still pending at unmount run then, and need the stub.
+    cleanup();
     delete Element.prototype.scrollTo;
     window.history.pushState({}, '', originalPathname);
   });
