@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { StrictMode } from 'react';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import BigButtons from './BigButtons';
@@ -176,32 +177,109 @@ describe('the overlay', () => {
 });
 
 describe('favorites', () => {
-  test('Favorites lists large rows in the order served, and plays each kind', async () => {
-    apiService.getFavorites.mockResolvedValue({ data: [
-      { kind: 'collection', item: { id: 40, name: 'Summer' } },
-      { kind: 'track', item: { ...track(6), artist: { name: 'Björk' } } },
-      { kind: 'artist', item: { id: 20, name: 'The Beatles' } },
-      { kind: 'album', item: null },
-    ] });
-    const { baseElement } = renderBig();
+  // One of each kind, plus one whose item is gone.
+  const favorites = [
+    { kind: 'collection', item: { id: 40, name: 'Summer' } },
+    { kind: 'track', item: { ...track(6), artist: { name: 'Björk' } } },
+    { kind: 'artist', item: { id: 20, name: 'The Beatles' } },
+    { kind: 'album', item: null },
+    { kind: 'album', item: { id: 10, title: 'Abbey Road', artist: { id: 20, name: 'The Beatles' } } },
+    { kind: 'playlist', item: { id: 30, name: 'Beach Day' } },
+  ];
+  const served = ['Summer', 'Track 6', 'The Beatles', 'Abbey Road', 'Beach Day'];
+  const titles = (root) => [...root.querySelectorAll('.big-row-title')].map((n) => n.textContent);
+  const openFavorites = async () => {
     click(/Favorites$/);
     await screen.findByText('Summer');
-    expect([...baseElement.querySelectorAll('.big-row-title')].map((n) => n.textContent))
-      .toEqual(['Summer', 'Track 6', 'The Beatles']);
+  };
 
-    fireEvent.click(screen.getByText('Summer'));
-    await playedWith([track(5)]);
-    expect(apiService.getRandomScopeTracks).toHaveBeenCalledWith('collection', 40);
-    expect(actions.setQueueSource).toHaveBeenCalledWith({ type: 'collection', id: 40 });
-    await waitFor(() => expect(onTiles()).toBe(true));
+  beforeEach(() => {
+    apiService.getFavorites.mockResolvedValue({ data: favorites });
+  });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('every favorite appears once, in a new random order on each opening', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.999999);
+    const { baseElement } = renderBig();
+    await openFavorites();
+    const first = titles(baseElement);
+    expect([...first].sort()).toEqual([...served].sort());
+
+    click('Back');
+    random.mockReturnValue(0);
+    await openFavorites();
+    const second = titles(baseElement);
+    expect([...second].sort()).toEqual([...served].sort());
+    expect(second).not.toEqual(first);
+  });
+
+  test('rows stay put while the list is open, even after a failed play', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let failPlay;
+    apiService.getAlbum.mockImplementation(() => new Promise((_, reject) => { failPlay = reject; }));
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { baseElement } = renderBig();
+    await openFavorites();
+    const before = titles(baseElement);
+    random.mockReturnValue(0.5);
+    fireEvent.click(screen.getByText('Abbey Road'));
+    act(() => usePlayerStore.setState({ playlist: [track(1)], isPlaying: true }));
+    expect(titles(baseElement)).toEqual(before);
+    await act(async () => failPlay(new Error('offline')));
+    expect(screen.getByText('Couldn’t play that')).toBeInTheDocument();
+    expect(titles(baseElement)).toEqual(before);
+    expect(apiService.getFavorites).toHaveBeenCalledTimes(1);
+  });
+
+  // StrictMode (as main.jsx renders the app in dev) loads the list twice.
+  test('only the latest load fills the list, so rows never reshuffle', async () => {
+    const releases = [];
+    apiService.getFavorites.mockImplementation(() => new Promise((resolve) => { releases.push(resolve); }));
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { baseElement } = render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/big']}><BigButtons /></MemoryRouter>
+      </StrictMode>
+    );
     click(/Favorites$/);
-    fireEvent.click(await screen.findByText('Track 6'));
+    expect(releases).toHaveLength(2);
+    await act(async () => releases[1]({ data: favorites }));
+    const before = titles(baseElement);
+    random.mockReturnValue(0.999999);
+    await act(async () => releases[0]({ data: favorites }));
+    expect(titles(baseElement)).toEqual(before);
+  });
+
+  test.each([
+    ['Summer', 'Collection', () => apiService.getRandomScopeTracks, ['collection', 40], 5, { type: 'collection', id: 40 }],
+    ['The Beatles', 'Artist', () => apiService.getRandomScopeTracks, ['artist', 20], 5, { type: 'artist', id: 20 }],
+    ['Abbey Road', 'Album · The Beatles', () => apiService.getAlbum, [10, { summary: false }], 3, { type: 'album', id: 10 }],
+    ['Beach Day', 'Playlist', () => apiService.getPlaylist, [30], 4, { type: 'playlist', id: 30 }],
+  ])('%s is labelled %s and plays', async (name, label, fetcher, args, trackId, source) => {
+    renderBig();
+    await openFavorites();
+    expect(screen.getByText(name).closest('.big-row').querySelector('.big-row-subtitle')).toHaveTextContent(label);
+    fireEvent.click(screen.getByText(name));
+    await playedWith([expect.objectContaining({ id: trackId })]);
+    expect(fetcher()).toHaveBeenCalledWith(...args);
+    expect(actions.setQueueSource).toHaveBeenCalledWith(source);
+    await waitFor(() => expect(onTiles()).toBe(true));
+  });
+
+  test('a track is labelled with its artist and plays', async () => {
+    renderBig();
+    await openFavorites();
+    expect(screen.getByText('Track 6').closest('.big-row')).toHaveTextContent('Track · Björk');
+    fireEvent.click(screen.getByText('Track 6'));
     await playedWith([expect.objectContaining({ id: 6 })]);
   });
 
   test('a failed list offers a retry, and Back returns to the tiles', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    apiService.getFavorites.mockResolvedValue({ data: [] });
     apiService.getFavorites.mockRejectedValueOnce(new Error('offline'));
     renderBig();
     click(/Favorites$/);

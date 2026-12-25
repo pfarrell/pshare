@@ -5,7 +5,7 @@ import { KIND_LABEL, RECENT_ROWS, RECENT_PER_KIND } from './bigConfig';
 // The placeholder artist compilations belong to; nobody wants to shuffle it.
 const VARIOUS_ARTISTS_RE = /^\s*various( artists)?\s*$/i;
 
-const shuffle = (items, random) => {
+export const shuffle = (items, random = Math.random) => {
   const mixed = [...items];
   for (let i = mixed.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
