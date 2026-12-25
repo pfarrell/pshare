@@ -4908,7 +4908,7 @@ body:has(.jukebox-app) {
 
 .big-home, .big-search, .big-list { height: 100%; display: flex; flex-direction: column; }
 
-/* No top or right padding: Exit sits in the same corner on every view. */
+/* No top or right padding: Exit sits right in the corner. */
 .big-now { flex: 0 0 28%; min-height: 0; display: flex; align-items: center; gap: 12px; padding: 0 0 8px 8px; }
 .big-art { height: 100%; max-height: 128px; aspect-ratio: 1; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
 .big-track { flex: 1; min-width: 0; }
@@ -4943,7 +4943,6 @@ body:has(.jukebox-app) {
 .big-key-extra { font-size: 1.1rem; color: #cbd5e1; }
 .big-actions { flex: 0 0 68px; display: flex; }
 .big-mode .big-action { flex: 1; font-size: 1.2rem; font-weight: 700; background: #3f1d1d; }
-.big-mode .big-action:last-child { background: #26303a; }
 .big-mode .big-action:active { background: #7c3aed; }
 
 .big-list-title { font-size: 1.4rem; font-weight: 700; }

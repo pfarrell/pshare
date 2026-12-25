@@ -20,8 +20,8 @@ const listFrom = async (request) => {
 };
 
 // Recently added and played things, mixed anew on each opening.
-const BigRecent = ({ busyKey, message, onPick, onClose, onExit }) => {
-  const props = { busyKey, message, onPick, onClose, onExit };
+const BigRecent = ({ busyKey, message, onPick, onClose }) => {
+  const props = { busyKey, message, onPick, onClose };
   const profileId = useProfileFilterStore((s) => s.activeProfileId);
   const [state, setState] = useState({ rows: [], loading: true, error: false });
   // Only the latest load may fill the list, so rows never reshuffle under a tap.
