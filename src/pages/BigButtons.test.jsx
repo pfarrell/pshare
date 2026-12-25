@@ -167,11 +167,54 @@ describe('the overlay', () => {
     delete navigator.wakeLock;
   });
 
-  test.each([[/Search$/], [/Favorites$/], [/Recent$/]])('Exit stays last in the top bar after %s', async (tile) => {
+  const screens = [[/Search$/], [/Favorites$/], [/Recent$/]];
+  const barButtons = (root) => [...root.querySelectorAll('.big-bar button')].map((b) => b.textContent);
+
+  test.each(screens)('after %s, Back is first in the top bar and the only way out', async (tile) => {
     const { baseElement } = renderBig();
     click(tile);
-    expect(baseElement.querySelector('.big-bar').lastChild).toHaveTextContent('Exit');
     await act(async () => {});
+    expect(baseElement.querySelector('.big-bar').firstChild).toBe(button('Back'));
+    expect(screen.queryByRole('button', { name: 'Exit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    click('Back');
+    expect(onTiles()).toBe(true);
+  });
+
+  test.each(screens)('after %s and Back, Exit goes back to where the user was', async (tile) => {
+    renderBig(['/recent', '/big']);
+    click(tile);
+    await act(async () => {});
+    click('Back');
+    click('Exit');
+    expect(screen.getByText('recent page')).toBeInTheDocument();
+  });
+
+  test.each(screens)('after %s and Back, Exit goes home when Big Buttons was loaded first', async (tile) => {
+    renderBig([{ pathname: '/big', key: 'default' }]);
+    click(tile);
+    await act(async () => {});
+    click('Back');
+    click('Exit');
+    expect(screen.getByText('home page')).toBeInTheDocument();
+  });
+
+  test('the layout switch is last in Search’s top bar, even beside Retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    apiService.getNewestAlbums.mockRejectedValueOnce(new Error('offline'));
+    const { baseElement } = renderBig();
+    click(/Search$/);
+    await screen.findByRole('button', { name: 'Retry' });
+    expect(barButtons(baseElement)).toEqual(['Back', 'Retry', '4 keys']);
+    expect(baseElement.querySelector('.big-bar').lastChild).toBe(button('Switch to 6 ranges'));
+  });
+
+  test('Search’s bottom row is just Undo and Clear', async () => {
+    const { baseElement } = renderBig();
+    click(/Search$/);
+    await act(async () => {});
+    expect([...baseElement.querySelectorAll('.big-actions button')].map((b) => b.textContent))
+      .toEqual(['⌫ Undo', 'Clear']);
   });
 });
 
@@ -423,10 +466,10 @@ describe('range search', () => {
     click('Switch to 4 ranges');
   };
 
-  test('Search opens empty in both layouts after Close', async () => {
+  test('Search opens empty in both layouts after Back', async () => {
     const { baseElement } = await openSearch();
     tapBothLayouts();
-    click('Close');
+    click('Back');
     click(/Search$/);
     expectBothLayoutsEmpty(baseElement);
   });
@@ -440,9 +483,10 @@ describe('range search', () => {
     expectBothLayoutsEmpty(baseElement);
   });
 
-  test('Search opens empty in both layouts after Exit and return', async () => {
+  test('Search opens empty in both layouts after leaving Big Buttons and returning', async () => {
     const first = await openSearch();
     tapBothLayouts();
+    click('Back');
     click('Exit');
     first.unmount();
 
@@ -518,24 +562,25 @@ describe('range search', () => {
     expect(actions.addTracks).toHaveBeenCalledTimes(1);
   });
 
-  test('Exit while a row is loading cancels the play', async () => {
+  test('Back then Exit while a row is loading cancels the play', async () => {
     let releaseAlbum;
     apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { releaseAlbum = resolve; }));
     await openSearch();
     key('A–F');
     fireEvent.click(screen.getByText('Abbey Road'));
+    click('Back');
     click('Exit');
     await act(async () => releaseAlbum({ data: { tracks: [track(3)] } }));
     expect(actions.addTracks).not.toHaveBeenCalled();
   });
 
-  test('closing search while a row loads still plays it', async () => {
+  test('Back from search while a row loads still plays it', async () => {
     let releaseAlbum;
     apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { releaseAlbum = resolve; }));
     await openSearch();
     key('A–F');
     fireEvent.click(screen.getByText('Abbey Road'));
-    click('Close');
+    click('Back');
     click(/Favorites$/);
     await act(async () => releaseAlbum({ data: { tracks: [track(3)] } }));
     expect(actions.addTracks).toHaveBeenCalled();

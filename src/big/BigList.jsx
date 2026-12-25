@@ -1,7 +1,7 @@
 // A titled, scrolling list of large rows (Favorites and Recent).
 import BigRow from './BigRow';
 
-const BigList = ({ title, rows, loading, error, message, busyKey, onRetry, onPick, onClose, onExit }) => (
+const BigList = ({ title, rows, loading, error, message, busyKey, onRetry, onPick, onClose }) => (
   <div className="big-list">
     <div className="big-bar">
       <button type="button" className="big-bar-button" onClick={onClose}>Back</button>
@@ -9,7 +9,6 @@ const BigList = ({ title, rows, loading, error, message, busyKey, onRetry, onPic
         <div className="big-list-title">{title}</div>
         {message && <div className="big-note">{message}</div>}
       </div>
-      <button type="button" className="big-bar-button" onClick={onExit}>Exit</button>
     </div>
     <div className="big-scroll">
       {loading && !rows.length && <p className="big-empty">Loading…</p>}

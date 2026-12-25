@@ -13,8 +13,8 @@ const favoriteRows = (favorites) => favorites
     target: kind === 'track' ? { kind, id: item.id, track: item } : { kind, id: item.id },
   }));
 
-const BigFavorites = ({ busyKey, message, onPick, onClose, onExit }) => {
-  const props = { busyKey, message, onPick, onClose, onExit };
+const BigFavorites = ({ busyKey, message, onPick, onClose }) => {
+  const props = { busyKey, message, onPick, onClose };
   const [state, setState] = useState({ rows: [], loading: true, error: false });
 
   const load = useCallback(async () => {
