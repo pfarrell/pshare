@@ -114,9 +114,9 @@ const activateSpotifyOnGesture = (source) => {
   if (source && source !== activatedSpotifySource) activateSpotify(source);
 };
 
-// Identifies the latest playTrackAtIndex/clearPlaylist call, so a Spotify start() that settles
-// after the user has moved on is recognized as stale (index alone isn't enough — trimQueueHistory
-// shifts indices).
+// Identifies the latest transport action (playTrackAtIndex, clearPlaylist, a handoff, pause, ...),
+// so a Spotify start() or a handoff play() that settles after the user has moved on is recognized
+// as stale (index alone isn't enough — trimQueueHistory shifts indices).
 let playAttempt = 0;
 
 // The pending stream-recovery retry (see recoverStream), at most one at a time.
@@ -522,6 +522,7 @@ export const usePlayerStore = create((set, get) => ({
       set({ isPlaying: false });
       callSpotify(spotifySource, 'pause');
     } else {
+      playAttempt += 1;
       audioElement.pause();
     }
   },
@@ -546,6 +547,7 @@ export const usePlayerStore = create((set, get) => ({
       ? computeNextIndex({ playbackMode: 'off', shuffleHistory, playlist, currentTrackIndex })
       : nextTrackIndex;
     if (targetIndex === -1) {
+      if (!spotifyActive) playAttempt += 1;
       set({ playlistFinished: true });
       audioElement?.pause();
       if (spotifyActive) {
@@ -587,7 +589,17 @@ export const usePlayerStore = create((set, get) => ({
     // skip (UI button, media-session/Bluetooth 'nexttrack') can land here while it's still mid-track,
     // and without this it keeps playing in the background, inaudible to any further transport control.
     audioElement?.pause();
-    standby.play().catch((error) => console.error('Playback failed:', error));
+    playAttempt += 1;
+    const attempt = playAttempt;
+    standby.play().catch((error) => {
+      console.error('Playback failed:', error);
+      // iOS can refuse an element that has never played (the gesture unlock doesn't always carry
+      // over): load the same track on the outgoing element instead, unless the user has moved on.
+      // playTrackAtIndex doesn't come back here, so a second refusal just stops.
+      if (error?.name !== 'NotAllowedError' || attempt !== playAttempt) return;
+      set({ activeSlot });
+      get().playTrackAtIndex(get().currentTrackIndex, { auto: true });
+    });
     get().trimQueueHistory();
     get().syncNextTrackIndex();
   },

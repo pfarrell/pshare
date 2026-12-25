@@ -741,6 +741,134 @@ describe('playNext gapless handoff', () => {
   });
 });
 
+describe('playNext gapless handoff refused by the browser (#103)', () => {
+  const named = (name) => Object.assign(new Error(name), { name });
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  // Track 2 is preloaded in the standby element, whose play() settles when the test says so.
+  const setup = (state = {}) => {
+    const active = mockAudioElement();
+    const standby = mockAudioElement();
+    standby.src = '/stream/2';
+    standby.readyState = 3;
+    // Only the handoff's own play() is under test; later ones on this element stay pending.
+    let rejectHandoff;
+    standby.play = vi.fn(() => new Promise((resolve, reject) => {
+      rejectHandoff ??= reject;
+    }));
+    usePlayerStore.setState({
+      audioElementA: active, audioElementB: standby, activeSlot: 'a', standbyUnlocked: true,
+      playlist: [track(1), track(2), track(3)], currentTrackIndex: 0, currentTrack: track(1), nextTrackIndex: 1,
+      ...state,
+    });
+    return { active, standby, refuse: (name = 'NotAllowedError') => rejectHandoff(named(name)) };
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    usePlayerStore.setState({ activeSource: 'local', spotifySource: null, consecutiveSkips: 0 });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('loads and plays the same next track on the outgoing element', async () => {
+    const { active, refuse } = setup();
+    usePlayerStore.getState().playNext();
+    refuse();
+    await flush();
+
+    const state = usePlayerStore.getState();
+    expect(active.src).toBe('/stream/2');
+    expect(active.load).toHaveBeenCalledTimes(1);
+    expect(active.play).toHaveBeenCalledTimes(1);
+    expect(state.activeSlot).toBe('a');
+    expect(state.getActiveAudio()).toBe(active);
+    expect(state.currentTrackIndex).toBe(1);
+    expect(state.currentTrack.id).toBe(2);
+    expect(state.isPlaying).toBe(true);
+    expect(state.nextTrackIndex).toBe(2);
+  });
+
+  test('keeps shuffle history free of repeats', async () => {
+    const { refuse } = setup({ playbackMode: 'shuffle', shuffleHistory: [0] });
+    usePlayerStore.getState().playNext();
+    refuse();
+    await flush();
+
+    expect(usePlayerStore.getState().shuffleHistory).toEqual([0, 1]);
+    expect(usePlayerStore.getState().currentTrackIndex).toBe(1);
+  });
+
+  test('follows the track if the queue is reordered before the refusal arrives', async () => {
+    const { active, refuse } = setup();
+    usePlayerStore.getState().playNext();
+    usePlayerStore.getState().removeTrackFromPlaylist(0);
+    refuse();
+    await flush();
+
+    expect(active.src).toBe('/stream/2');
+    expect(usePlayerStore.getState().currentTrackIndex).toBe(0);
+    expect(usePlayerStore.getState().currentTrack.id).toBe(2);
+  });
+
+  test.each([
+    ['skipped', () => usePlayerStore.getState().playNext({ manual: true })],
+    ['picked something else', () => usePlayerStore.getState().playTrackAtIndex(0)],
+    ['paused', () => {
+      usePlayerStore.getState().getActiveAudio().paused = false;
+      usePlayerStore.getState().togglePlayPause();
+    }],
+    ['cleared the queue', () => usePlayerStore.getState().clearPlaylist()],
+    ['skipped past the end of the queue', () => {
+      usePlayerStore.setState({ nextTrackIndex: -1 });
+      usePlayerStore.getState().playNext({ manual: true });
+    }],
+  ])('does nothing if the user %s before the refusal arrives', async (_, act) => {
+    const { active, standby, refuse } = setup();
+    usePlayerStore.getState().playNext();
+    act();
+    const before = usePlayerStore.getState();
+    const snapshot = () => [active.src, standby.src, active.play.mock.calls.length, active.load.mock.calls.length];
+    const elements = snapshot();
+    refuse();
+    await flush();
+
+    const after = usePlayerStore.getState();
+    expect(snapshot()).toEqual(elements);
+    expect(after.activeSlot).toBe(before.activeSlot);
+    expect(after.currentTrackIndex).toBe(before.currentTrackIndex);
+    expect(after.currentTrack).toBe(before.currentTrack);
+    expect(after.isPlaying).toBe(before.isPlaying);
+  });
+
+  test('stops with isPlaying false, without retrying, if the fallback is refused too', async () => {
+    const { active, standby, refuse } = setup();
+    active.play = vi.fn().mockRejectedValue(named('NotAllowedError'));
+    usePlayerStore.getState().playNext();
+    refuse();
+    await flush();
+
+    expect(usePlayerStore.getState().isPlaying).toBe(false);
+    expect(usePlayerStore.getState().currentTrack.id).toBe(2);
+    expect(active.play).toHaveBeenCalledTimes(1);
+    expect(standby.play).toHaveBeenCalledTimes(1);
+  });
+
+  test('leaves other play() failures alone', async () => {
+    const { active, refuse } = setup();
+    usePlayerStore.getState().playNext();
+    refuse('AbortError');
+    await flush();
+
+    expect(usePlayerStore.getState().activeSlot).toBe('b');
+    expect(active.load).not.toHaveBeenCalled();
+  });
+});
+
 describe('standby unlock', () => {
   test('the first playTrackAtIndex call unlocks the standby element with a muted silent clip', () => {
     const active = mockAudioElement();
