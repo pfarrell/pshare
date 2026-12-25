@@ -815,6 +815,24 @@ describe('playNext gapless handoff refused by the browser (#103)', () => {
     expect(usePlayerStore.getState().currentTrack.id).toBe(2);
   });
 
+  test('plays the right track when the handoff also trims queue history', async () => {
+    const playlist = Array.from({ length: MAX_QUEUE_HISTORY + 3 }, (_, i) => track(i + 1));
+    const last = MAX_QUEUE_HISTORY;
+    const { active, standby, refuse } = setup({
+      playlist, currentTrackIndex: last, currentTrack: playlist[last], nextTrackIndex: last + 1,
+    });
+    standby.src = `/stream/${last + 2}`;
+    usePlayerStore.getState().playNext();
+    refuse();
+    await flush();
+
+    const state = usePlayerStore.getState();
+    expect(active.src).toBe(`/stream/${last + 2}`);
+    expect(state.currentTrack.id).toBe(last + 2);
+    expect(state.currentTrackIndex).toBe(MAX_QUEUE_HISTORY);
+    expect(state.playlist[state.currentTrackIndex]).toBe(state.currentTrack);
+  });
+
   test.each([
     ['skipped', () => usePlayerStore.getState().playNext({ manual: true })],
     ['picked something else', () => usePlayerStore.getState().playTrackAtIndex(0)],
