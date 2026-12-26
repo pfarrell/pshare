@@ -60,16 +60,6 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
     <div className="big-search">
       <div className="big-half big-results">
         <div className="big-bar">
-          <button type="button" className="big-bar-button" onClick={onClose}>Back</button>
-          <div className="big-status" role="status">
-            <div className="big-taps" data-testid="big-taps">
-              <span>{taps.length ? taps.map((t) => ranges[t].label).join('  ') : 'Tap each letter’s range'}</span>
-            </div>
-            <div className="big-note">{note}</div>
-          </div>
-          {status === 'error' && (
-            <button type="button" className="big-bar-button" onClick={() => load(userId, profileId)}>Retry</button>
-          )}
           <button
             type="button"
             className="big-bar-button"
@@ -78,6 +68,18 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
           >
             {layout} keys
           </button>
+          <div className="big-status" role="status">
+            <div className="big-taps" data-testid="big-taps">
+              {taps.length
+                ? <span>{taps.map((t) => ranges[t].label).join('  ')}</span>
+                : <span className="big-taps-hint">Tap each letter’s range</span>}
+            </div>
+            <div className="big-note">{note}</div>
+          </div>
+          {status === 'error' && (
+            <button type="button" className="big-bar-button" onClick={() => load(userId, profileId)}>Retry</button>
+          )}
+          <button type="button" className="big-bar-button" onClick={onClose}>Back</button>
         </div>
         <div className="big-rows">
           {rows.map((row, i) => (

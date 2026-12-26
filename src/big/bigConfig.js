@@ -1,6 +1,10 @@
 // Big Buttons mode (#90 prototype): everything Pat may want to change while
 // trying it on the phone lives here. None of the counts are settled.
 
+// How long Exit ignores taps after a return to the tiles. It shares a corner
+// with Back, so a double tap on Back must not leave Big Buttons.
+export const EXIT_GUARD_MS = 500;
+
 // Result rows in range search: artists, albums and playlists on top, songs
 // below. Each row keeps its place; unused rows stay blank, and neither group
 // uses the other's.

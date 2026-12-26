@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePlayerStore } from '../stores/playerStore';
 import { apiService } from '../services/api';
-import { TILES, TILE_COLUMNS } from '../big/bigConfig';
+import { EXIT_GUARD_MS, TILES, TILE_COLUMNS } from '../big/bigConfig';
 import { fetchTracks, playTracks } from '../big/playNow';
 import { useWakeLock } from '../big/useWakeLock';
 import BigSearch from '../big/BigSearch';
@@ -26,11 +26,14 @@ const BigButtons = () => {
   // Only the latest tap may start playing, however slowly earlier ones load.
   const latestPlay = useRef(0);
   const viewVisit = useRef(0);
+  // When a screen last returned to the tiles; never, on first opening.
+  const returnedHome = useRef(-Infinity);
 
   useWakeLock();
 
   const show = (next) => {
     viewVisit.current += 1;
+    if (next === 'home') returnedHome.current = performance.now();
     setMessage('');
     setView(next);
   };
@@ -41,6 +44,12 @@ const BigButtons = () => {
     if (location.key === 'default') navigate('/');
     else navigate(-1);
   }, [location.key, navigate]);
+
+  // Back sits where Exit does, so the second tap of a double tap lands here.
+  const tapExit = () => {
+    if (performance.now() - returnedHome.current < EXIT_GUARD_MS) return;
+    exit();
+  };
 
   const play = async (target) => {
     // Still inside the tap: playback starts after a request, by which time iOS
@@ -125,7 +134,7 @@ const BigButtons = () => {
               )}
               <div className="big-note" role="status">{message}</div>
             </div>
-            <button type="button" className="big-bar-button" onClick={exit}>Exit</button>
+            <button type="button" className="big-bar-button" onClick={tapExit}>Exit</button>
           </div>
           <div className="big-tiles" style={{ gridTemplateColumns: `repeat(${TILE_COLUMNS}, 1fr)` }}>
             {TILES.map((id) => (
