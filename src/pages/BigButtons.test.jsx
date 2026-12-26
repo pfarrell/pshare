@@ -9,7 +9,7 @@ import { useProfileFilterStore } from '../stores/profileFilterStore';
 import { useBigSearchStore } from '../big/bigSearchStore';
 import { useBigLibraryStore } from '../big/bigLibraryStore';
 import { apiService } from '../services/api';
-import { RECENT_TIMEOUT_MS } from '../big/bigConfig';
+import { EXIT_GUARD_MS, RECENT_TIMEOUT_MS } from '../big/bigConfig';
 
 vi.mock('../services/api', () => ({
   apiService: {
@@ -44,6 +44,13 @@ const renderBig = (entries = ['/', '/big'], index = entries.length - 1) =>
 const button = (name) => screen.getByRole('button', { name });
 const click = (name) => fireEvent.click(button(name));
 const onTiles = () => document.querySelector('.big-tiles') !== null;
+// Exit ignores taps just after a return to the tiles; this taps it after that.
+const exitAfterGuard = () => {
+  const later = performance.now() + EXIT_GUARD_MS;
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+  click('Exit');
+  clock.mockRestore();
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -171,11 +178,11 @@ describe('the overlay', () => {
   const screens = [[/Search$/], [/Favorites$/], [/Recent$/]];
   const barButtons = (root) => [...root.querySelectorAll('.big-bar button')].map((b) => b.textContent);
 
-  test.each(screens)('after %s, Back is first in the top bar and the only way out', async (tile) => {
+  test.each(screens)('after %s, Back is last in the top bar and the only way out', async (tile) => {
     const { baseElement } = renderBig();
     click(tile);
     await act(async () => {});
-    expect(baseElement.querySelector('.big-bar').firstChild).toBe(button('Back'));
+    expect(baseElement.querySelector('.big-bar').lastChild).toBe(button('Back'));
     expect(screen.queryByRole('button', { name: 'Exit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     click('Back');
@@ -187,7 +194,7 @@ describe('the overlay', () => {
     click(tile);
     await act(async () => {});
     click('Back');
-    click('Exit');
+    exitAfterGuard();
     expect(screen.getByText('recent page')).toBeInTheDocument();
   });
 
@@ -196,7 +203,7 @@ describe('the overlay', () => {
     click(tile);
     await act(async () => {});
     click('Back');
-    click('Exit');
+    exitAfterGuard();
     expect(screen.getByText('home page')).toBeInTheDocument();
   });
 
@@ -222,19 +229,28 @@ describe('the overlay', () => {
 
   test.each([[/Favorites$/], [/Recent$/]])('Back from %s then Exit cancels a loading row', async (tile) => {
     const finishLoading = await pickWhileLoading(tile);
-    click('Exit');
+    exitAfterGuard();
     await finishLoading();
     expect(actions.addTracks).not.toHaveBeenCalled();
   });
 
-  test('the layout switch is last in Search’s top bar, even beside Retry', async () => {
+  test('Search’s top bar is the layout switch, then Back', async () => {
+    const { baseElement } = renderBig();
+    click(/Search$/);
+    await act(async () => {});
+    expect(barButtons(baseElement)).toEqual(['4 keys', 'Back']);
+    expect(baseElement.querySelector('.big-bar').firstChild).toBe(button('Switch to 6 ranges'));
+  });
+
+  test('after a failed load, Retry sits between the switch and Back', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     apiService.getNewestAlbums.mockRejectedValueOnce(new Error('offline'));
     const { baseElement } = renderBig();
     click(/Search$/);
-    await screen.findByRole('button', { name: 'Retry' });
-    expect(barButtons(baseElement)).toEqual(['Back', 'Retry', '4 keys']);
-    expect(baseElement.querySelector('.big-bar').lastChild).toBe(button('Switch to 6 ranges'));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(barButtons(baseElement)).toEqual(['4 keys', 'Retry', 'Back']);
+    expect(retry.nextSibling).toBe(button('Back'));
+    expect(baseElement.querySelector('.big-bar').lastChild).toBe(button('Back'));
   });
 
   test('Search’s bottom row is just Undo and Clear', async () => {
@@ -243,6 +259,66 @@ describe('the overlay', () => {
     await act(async () => {});
     expect([...baseElement.querySelectorAll('.big-actions button')].map((b) => b.textContent))
       .toEqual(['⌫ Undo', 'Clear']);
+  });
+});
+
+describe('the Exit guard', () => {
+  let now;
+  beforeEach(() => {
+    now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('Exit works at once when Big Buttons is first opened', () => {
+    renderBig(['/recent', '/big']);
+    click('Exit');
+    expect(screen.getByText('recent page')).toBeInTheDocument();
+  });
+
+  test.each([[/Search$/], [/Favorites$/], [/Recent$/]])(
+    'after returning from %s, Exit ignores taps for the guard time',
+    async (tile) => {
+      renderBig(['/recent', '/big']);
+      click(tile);
+      await act(async () => {});
+      now = 1000;
+      click('Back');
+      click('Exit');
+      now = 1000 + EXIT_GUARD_MS - 1;
+      click('Exit');
+      expect(onTiles()).toBe(true);
+      expect(button('Exit')).toBeEnabled();
+      now = 1000 + EXIT_GUARD_MS;
+      click('Exit');
+      expect(screen.getByText('recent page')).toBeInTheDocument();
+    },
+  );
+
+  test('the guard also follows the return after a row starts playing', async () => {
+    renderBig(['/recent', '/big']);
+    click(/Recent$/);
+    fireEvent.click(await screen.findByText('Abbey Road'));
+    await waitFor(() => expect(onTiles()).toBe(true));
+    click('Exit');
+    expect(onTiles()).toBe(true);
+    now = EXIT_GUARD_MS;
+    click('Exit');
+    expect(screen.getByText('recent page')).toBeInTheDocument();
+  });
+
+  test('an ignored Exit tap does not cancel a loading row', async () => {
+    let release;
+    apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+    renderBig(['/recent', '/big']);
+    click(/Recent$/);
+    fireEvent.click(await screen.findByText('Abbey Road'));
+    click('Back');
+    click('Exit');
+    await act(async () => release({ data: { tracks: [track(3)] } }));
+    expect(actions.addTracks).toHaveBeenCalled();
   });
 });
 
@@ -609,7 +685,7 @@ describe('range search', () => {
     const first = await openSearch();
     tapBothLayouts();
     click('Back');
-    click('Exit');
+    exitAfterGuard();
     first.unmount();
 
     const { baseElement } = renderBig();
@@ -691,7 +767,7 @@ describe('range search', () => {
     key('A–F');
     fireEvent.click(screen.getByText('Abbey Road'));
     click('Back');
-    click('Exit');
+    exitAfterGuard();
     await act(async () => releaseAlbum({ data: { tracks: [track(3)] } }));
     expect(actions.addTracks).not.toHaveBeenCalled();
   });

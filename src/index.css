@@ -4908,7 +4908,8 @@ body:has(.jukebox-app) {
 
 .big-home, .big-search, .big-list { height: 100%; display: flex; flex-direction: column; }
 
-/* No top or right padding: Exit sits right in the corner. */
+/* No top or right padding: Exit sits right in the corner, where the other
+   screens' Back is (.big-bar has no padding either). */
 .big-now { flex: 0 0 28%; min-height: 0; display: flex; align-items: center; gap: 12px; padding: 0 0 8px 8px; }
 .big-art { height: 100%; max-height: 128px; aspect-ratio: 1; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
 .big-track { flex: 1; min-width: 0; }
@@ -4929,6 +4930,8 @@ body:has(.jukebox-app) {
 /* The newest taps stay visible when the line overflows. */
 .big-taps { display: flex; justify-content: flex-end; overflow: hidden; white-space: pre; font-weight: 700; font-size: 1.05rem; }
 .big-taps span { flex: 0 0 auto; margin-right: auto; }
+/* The hint wraps: beside Retry it doesn't fit a phone on one line. */
+.big-taps span.big-taps-hint { flex-shrink: 1; white-space: normal; }
 .big-note { font-size: 0.9rem; color: #facc15; min-height: 1.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .big-rows { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
