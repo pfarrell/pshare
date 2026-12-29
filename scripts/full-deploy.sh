@@ -7,7 +7,7 @@ echo ""
 # Build the frontend before the backend goes live, so that a frontend that
 # does not build changes nothing in production.
 echo "📦 Building Frontend..."
-npm run build
+NODE_ENV=production npm run build
 
 echo ""
 

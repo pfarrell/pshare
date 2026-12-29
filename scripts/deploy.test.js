@@ -44,6 +44,7 @@ if [[ -n "$FAIL_RSYNC" && "$*" == *"$FAIL_RSYNC"* ]]; then exit 1; fi`);
   // The node and npm that nvm selects. Any other npm on PATH fails.
   stub('nvm-bin/node', `if [[ "$1" == -v ]]; then echo v22.0.0-stub; else exec "${process.execPath}" "$@"; fi`);
   stub('nvm-bin/npm', `echo "npm $* [$(basename "$PWD")]" >>"$LOG"
+if [[ "$* [$(basename "$PWD")]" == "run build [checkout]" ]]; then echo "frontend build NODE_ENV=$NODE_ENV" >>"$LOG"; fi
 if [[ -n "$FAIL_NPM" && "$* [$(basename "$PWD")]" == "$FAIL_NPM" ]]; then exit 1; fi
 if [[ "$*" == "run full-deploy" ]]; then exec ./scripts/full-deploy.sh; fi`);
   stub('wrong-bin/npm', 'echo "wrong npm $*" >>"$LOG"; exit 1');
@@ -162,6 +163,15 @@ describe('make deploy', () => {
     expect(output).toContain('ERROR: /var/www/bemused-node/shared/.env');
     expect(remote(calls)).toHaveLength(1);
     expect(remote(calls)[0]).toContain('test -f');
+  });
+
+  it('checks the frontend with the same production build it ships', () => {
+    const { calls } = makeDeploy({ NODE_ENV: 'development' });
+
+    expect(calls.filter((c) => c.startsWith('frontend build'))).toEqual([
+      'frontend build NODE_ENV=production',
+      'frontend build NODE_ENV=production',
+    ]);
   });
 
   it('changes nothing remote when the frontend does not build', () => {
