@@ -4,6 +4,13 @@ set -e
 echo "🚀 Full Deploy - Frontend + Backend"
 echo ""
 
+# Build the frontend before the backend goes live, so that a frontend that
+# does not build changes nothing in production.
+echo "📦 Building Frontend..."
+NODE_ENV=production npm run build
+
+echo ""
+
 # Deploy Backend
 echo "📦 Deploying Backend..."
 cd server
@@ -13,7 +20,6 @@ cd ..
 
 echo ""
 echo "📦 Deploying Frontend..."
-/home/pfarrell/.nvm/versions/node/v23.3.0/bin/npm run build
 ./scripts/deploy.sh
 
 echo ""
