@@ -37,6 +37,7 @@ beforeEach(() => {
   }
 
   stub('stubs/ssh', `echo "ssh $*" >>"$LOG"
+echo "$SSH_ASKPASS_REQUIRE $SSH_ASKPASS" >>"$LOG.askpass"
 if [[ -n "$NO_SERVER_ENV" && "$*" == *"test -f"*"/shared/.env"* ]]; then exit 1; fi`);
   stub('stubs/rsync', `echo "rsync $*" >>"$LOG"
 if [[ -n "$FAIL_RSYNC" && "$*" == *"$FAIL_RSYNC"* ]]; then exit 1; fi`);
@@ -123,6 +124,20 @@ describe('make deploy', () => {
       expect(call).toContain('pfarrell@deploy.invalid');
       expect(call).not.toContain('patf.com');
     }
+  });
+
+  it('tells ssh to fail rather than prompt', () => {
+    makeDeploy();
+
+    const seen = readFileSync(`${log}.askpass`, 'utf8').trim().split('\n');
+    expect(new Set(seen)).toEqual(new Set(['force /bin/false']));
+  });
+
+  it('names DEPLOY_HOST in the addresses it reports', () => {
+    const { output } = makeDeploy();
+
+    expect(output).toContain('https://deploy.invalid/pshare/api');
+    expect(output).toContain('https://deploy.invalid/pshare/app');
   });
 
   it('fails before touching the server when it has no shared/.env', () => {

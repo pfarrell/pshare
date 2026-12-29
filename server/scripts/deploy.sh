@@ -86,6 +86,6 @@ ssh -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} "cd ${DEPLOY_BASE}/releases 
 echo ""
 echo "✨ Deployment complete!"
 echo "   Release: ${TIMESTAMP}"
-echo "   API should be available at: https://patf.com/pshare/api"
+echo "   API should be available at: https://${REMOTE_HOST}/pshare/api"
 echo ""
 echo "💡 To view logs: ssh -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} 'sudo journalctl -u bemused-api -f'"
