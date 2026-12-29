@@ -13,14 +13,16 @@ NODE_ENV=production npm run build
 node ~/.claude/skills/check-deploy/stamp-version.cjs ${BUILD_DIR}/version.json
 
 echo "Creating remote directory if it doesn't exist..."
-ssh -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} "mkdir -p ${SHARED_PUBLIC_DIR}"
+ssh ${DEPLOY_SSH_OPTS} -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} "mkdir -p ${SHARED_PUBLIC_DIR}"
 
 echo "Deploying to shared public folder..."
 rsync -avz --delete \
-  -e "ssh -p ${REMOTE_PORT}" \
+  -e "ssh ${DEPLOY_SSH_OPTS} -p ${REMOTE_PORT}" \
   --exclude 'images/' \
   ${BUILD_DIR}/ \
   ${REMOTE_USER}@${REMOTE_HOST}:${SHARED_PUBLIC_DIR}/
 
 echo "Frontend deployment complete!"
-echo "Frontend should be available at: https://${REMOTE_HOST}/pshare/app"
+ADDRESS="${REMOTE_HOST}"
+if [[ "${REMOTE_HOST}" == "patf.com" ]]; then ADDRESS="https://${REMOTE_HOST}/pshare/app"; fi
+echo "Frontend should be available at: ${ADDRESS}"

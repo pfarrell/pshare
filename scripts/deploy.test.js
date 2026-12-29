@@ -37,7 +37,6 @@ beforeEach(() => {
   }
 
   stub('stubs/ssh', `echo "ssh $*" >>"$LOG"
-echo "$SSH_ASKPASS_REQUIRE $SSH_ASKPASS" >>"$LOG.askpass"
 if [[ -n "$NO_SERVER_ENV" && "$*" == *"test -f"*"/shared/.env"* ]]; then exit 1; fi`);
   stub('stubs/rsync', `echo "rsync $*" >>"$LOG"
 if [[ -n "$FAIL_RSYNC" && "$*" == *"$FAIL_RSYNC"* ]]; then exit 1; fi`);
@@ -61,14 +60,14 @@ if [[ "$*" == "run full-deploy" ]]; then exec ./scripts/full-deploy.sh; fi`);
 
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
-function makeDeploy(env = {}) {
-  const result = spawnSync('make', ['deploy'], {
+function run(command, args, { env = {}, extraPath = [] } = {}) {
+  const result = spawnSync(command, args, {
     cwd: checkout,
     input: '',
     encoding: 'utf8',
     timeout: 20000,
     env: {
-      PATH: [path.join(tmp, 'wrong-bin'), path.join(tmp, 'stubs'), '/usr/bin', '/bin'].join(':'),
+      PATH: [...extraPath, path.join(tmp, 'wrong-bin'), path.join(tmp, 'stubs'), '/usr/bin', '/bin'].join(':'),
       HOME: path.join(tmp, 'home'),
       NVM_DIR: path.join(tmp, 'nvm'),
       LOG: log,
@@ -79,6 +78,11 @@ function makeDeploy(env = {}) {
   const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
   return { status: result.status, output: result.stdout + result.stderr, calls };
 }
+
+const makeDeploy = (env) => run('make', ['deploy'], { env });
+
+// What `npm run full-deploy` runs by hand: both deploy scripts, without make.
+const handDeploy = () => run('./scripts/full-deploy.sh', [], { extraPath: [path.join(tmp, 'nvm-bin')] });
 
 const remote = (calls) => calls.filter((c) => c.startsWith('ssh ') || c.startsWith('rsync '));
 const position = (calls, text) => {
@@ -126,18 +130,29 @@ describe('make deploy', () => {
     }
   });
 
-  it('tells ssh to fail rather than prompt', () => {
-    makeDeploy();
+  it('runs every ssh, and rsync\'s ssh, in batch mode so that none can prompt', () => {
+    const calls = remote(makeDeploy().calls);
 
-    const seen = readFileSync(`${log}.askpass`, 'utf8').trim().split('\n');
-    expect(new Set(seen)).toEqual(new Set(['force /bin/false']));
+    expect(calls.filter((c) => c.startsWith('rsync '))).toHaveLength(2);
+    for (const call of calls) {
+      expect(call).toMatch(/^(ssh|rsync .* -e ssh) -o BatchMode=yes -p 10022 /);
+    }
   });
 
-  it('names DEPLOY_HOST in the addresses it reports', () => {
+  it('leaves ssh free to prompt when the deploy scripts are run by hand', () => {
+    const { status, output, calls } = handDeploy();
+
+    expect(status, output).toBe(0);
+    expect(remote(calls).filter((c) => c.startsWith('rsync '))).toHaveLength(2);
+    expect(calls.join('\n')).not.toContain('BatchMode');
+  });
+
+  it('reports just the host name, with no https link, for a host other than patf.com', () => {
     const { output } = makeDeploy();
 
-    expect(output).toContain('https://deploy.invalid/pshare/api');
-    expect(output).toContain('https://deploy.invalid/pshare/app');
+    expect(output).toContain('API should be available at: deploy.invalid\n');
+    expect(output).toContain('Frontend should be available at: deploy.invalid\n');
+    expect(output).not.toContain('https://deploy.invalid');
   });
 
   it('fails before touching the server when it has no shared/.env', () => {
@@ -187,6 +202,18 @@ describe('deploy settings', () => {
     for (const name of ['scripts/deploy.sh', 'server/scripts/deploy.sh']) {
       expect(read(name)).toContain('REMOTE_HOST="${DEPLOY_HOST:-patf.com}"');
     }
+  });
+
+  // The scripts are never run against patf.com, not even with stubs, so only
+  // the lines that choose and print the address are run here.
+  it.each([
+    ['scripts/deploy.sh', 'https://patf.com/pshare/app'],
+    ['server/scripts/deploy.sh', 'https://patf.com/pshare/api'],
+  ])('%s reports an https link for patf.com', (name, link) => {
+    const lines = read(name).split('\n').filter((l) => /ADDRESS/.test(l));
+    const { stdout } = spawnSync('bash', ['-c', ['REMOTE_HOST=patf.com', ...lines].join('\n')], { encoding: 'utf8' });
+
+    expect(stdout).toContain(`available at: ${link}\n`);
   });
 
   it('takes the node version for CI from .nvmrc', () => {

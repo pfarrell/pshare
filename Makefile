@@ -2,11 +2,10 @@ SHELL := /bin/bash
 
 .PHONY: deploy
 
-# If ssh wants a passphrase, password or host key answer, it asks /bin/false
-# and fails instead of prompting on the terminal. Only for this target:
-# `npm run deploy` run by hand can still prompt.
-deploy: export SSH_ASKPASS := /bin/false
-deploy: export SSH_ASKPASS_REQUIRE := force
+# The deploy scripts pass this to every ssh, and to rsync's ssh, so that ssh
+# fails instead of prompting. Only for this target: `npm run deploy` run by
+# hand can still prompt.
+deploy: export DEPLOY_SSH_OPTS := -o BatchMode=yes
 
 # Deploys both layers, backend first, from a fresh checkout. This is what
 # `fugue worker` runs for bach's Deploy button, so it must not ask for input.
