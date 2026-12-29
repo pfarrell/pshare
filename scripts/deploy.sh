@@ -2,7 +2,7 @@
 set -e
 
 # Configuration
-REMOTE_HOST="patf.com"
+REMOTE_HOST="${DEPLOY_HOST:-patf.com}"
 REMOTE_USER="pfarrell"
 REMOTE_PORT="10022"
 SHARED_PUBLIC_DIR="/var/www/bemused/shared/public/frontend"

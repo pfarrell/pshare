@@ -2,7 +2,7 @@
 set -e
 
 # Configuration
-REMOTE_HOST="patf.com"
+REMOTE_HOST="${DEPLOY_HOST:-patf.com}"
 REMOTE_USER="pfarrell"
 REMOTE_PORT="10022"
 DEPLOY_BASE="/var/www/bemused-node"
@@ -12,6 +12,17 @@ SHARED_DIR="${DEPLOY_BASE}/shared"
 CURRENT_DIR="${DEPLOY_BASE}/current"
 
 echo "🚀 Deploying Bemused Node.js API..."
+
+# Check for the production .env before creating, uploading or migrating anything
+echo "⚙️  Checking for production .env..."
+if ! ssh -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} "test -f ${SHARED_DIR}/.env"; then
+  echo "❌ ERROR: ${SHARED_DIR}/.env does not exist on ${REMOTE_HOST}, or the server could not be reached." >&2
+  echo "   Nothing was deployed. It needs, for example:" >&2
+  echo "   BEMUSED_DB=postgres://user:password@localhost:5432/bemused" >&2
+  echo "   PORT=3000" >&2
+  echo "   BEMUSED_PATH=https://patf.com/pshare" >&2
+  exit 1
+fi
 
 # Build locally
 echo "📦 Building TypeScript..."
@@ -42,23 +53,6 @@ ssh -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} "cd ${RELEASE_DIR} && export
 # Create symlink for public/images to shared directory
 echo "🔗 Linking public/images to shared directory..."
 ssh -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} "rm -rf ${RELEASE_DIR}/public && mkdir -p ${RELEASE_DIR}/public && ln -nfs ${SHARED_DIR}/public/images ${RELEASE_DIR}/public/images"
-
-# Check if shared .env exists, warn if not
-echo "⚙️  Checking for production .env..."
-if ! ssh -p ${REMOTE_PORT} ${REMOTE_USER}@${REMOTE_HOST} "test -f ${SHARED_DIR}/.env"; then
-  echo "⚠️  WARNING: ${SHARED_DIR}/.env does not exist!"
-  echo "   You need to create it with production database credentials."
-  echo "   Example content:"
-  echo "   BEMUSED_DB=postgres://user:password@localhost:5432/bemused"
-  echo "   PORT=3000"
-  echo "   BEMUSED_PATH=https://patf.com/pshare"
-  echo ""
-  read -p "Continue anyway? (y/N) " -n 1 -r
-  echo
-  if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    exit 1
-  fi
-fi
 
 # Link shared .env into release
 echo "🔗 Linking shared .env..."
