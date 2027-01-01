@@ -123,9 +123,56 @@ function buildSearchClauses(exactOnly: boolean, tagParamIndex: number | null): {
 // class. Matches the stored letter columns from the start of any word, running
 // on across word breaks. The three patterns are: a match at all, the whole
 // name, and a match at the start of the name (a leading "The" doesn't count).
-function keypadPatterns(taps: string[]): [string, string, string] {
-  const letters = taps.map((set) => `[${set}]`).join(' ?')
+function keypadPatterns(letters: string): [string, string, string] {
   return [`(^| )${letters}`, `^(the )?${letters}$`, `^(the )?${letters}`]
+}
+
+const keypadLetters = (taps: string[]) => taps.map((set) => `[${set}]`).join(' ?')
+
+// From this many taps, a name or title also matches with one tap skipped (#113).
+export const KEYPAD_NEAR_MIN_TAPS = 6
+
+// The taps with one more, of any character, at each place between the first and
+// the last.
+const nearLetters = (taps: string[]) =>
+  `(?:${taps
+    .slice(1)
+    .map((_, i) => `${keypadLetters(taps.slice(0, i + 1))} ?[a-z0-9] ?${keypadLetters(taps.slice(i + 1))}`)
+    .join('|')})`
+
+// What every near match also matches: one more tap leaves either the first half
+// of the taps or the rest unbroken. Testing this first keeps the long pattern
+// above off most rows; without it a 20-tap search takes seconds.
+const nearNarrow = (taps: string[]) => {
+  const half = Math.ceil(taps.length / 2)
+  return `(^| )${keypadLetters(taps.slice(0, half))}|${keypadLetters(taps.slice(half))}`
+}
+
+interface KeypadPass {
+  patterns: [string, string, string]
+  // Checked before the patterns, and left out of them; null on the exact pass.
+  narrow: string | null
+  exclude: string | null
+  limit: number
+}
+
+// The exact matches, then, when they leave rows empty, the near ones (#113),
+// leaving out the exact ones so no row comes back twice.
+async function withNearMatches<T>(
+  taps: string[],
+  limit: number,
+  query: (pass: KeypadPass) => Promise<T[]>
+): Promise<T[]> {
+  const patterns = keypadPatterns(keypadLetters(taps))
+  const exact = await query({ patterns, narrow: null, exclude: null, limit })
+  if (exact.length >= limit || taps.length < KEYPAD_NEAR_MIN_TAPS) return exact
+  const near = await query({
+    patterns: keypadPatterns(nearLetters(taps)),
+    narrow: nearNarrow(taps),
+    exclude: patterns[0],
+    limit: limit - exact.length,
+  })
+  return [...exact, ...near]
 }
 
 export interface KeypadName {
@@ -254,82 +301,88 @@ export function createSearchService(db: Kysely<Database>) {
     },
 
     // Songs matching the taps: one row per title and artist, best first (the
-    // same order as findKeypadNames). Titles are ranked on their letters alone
-    // before anything is joined, since two taps can match a quarter of the
-    // library: copies of a title share its letters, so the best `limit` songs
-    // are always among the best `limit` sets of letters.
+    // same order as findKeypadNames, near matches last). Titles are ranked on
+    // their letters alone before anything is joined, since two taps can match a
+    // quarter of the library: copies of a title share its letters, so the best
+    // `limit` songs are always among the best `limit` sets of letters.
     async findKeypadTrackIds(taps: string[], userId: number, limit: number): Promise<number[]> {
-      const { rows } = await pool.query<{ id: number }>(
-        `WITH top_titles AS (
-           SELECT t.title_keys
-           FROM tracks t
-           LEFT JOIN favorites f ON f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id
-           WHERE t.approved = true AND t.title_keys ~ $1
-           GROUP BY t.title_keys
-           ORDER BY (t.title_keys ~ $2) DESC, bool_or(f.id IS NOT NULL) DESC, (t.title_keys ~ $3) DESC, t.title_keys
-           LIMIT $5
-         ),
-         songs AS (
-           SELECT DISTINCT ON (title_group, artist_group) id, title_keys, title_group, favorite
-           FROM (
-             SELECT t.id, t.title_keys,
-               lower(t.title) COLLATE "C" AS title_group,
-               lower(coalesce(ta.name, aa.name, '')) COLLATE "C" AS artist_group,
-               EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id) AS favorite,
-               coalesce(NOT al.is_compilation, false) AS on_album
+      return withNearMatches(taps, limit, async ({ patterns, narrow, exclude, limit: rowLimit }) => {
+        const { rows } = await pool.query<{ id: number }>(
+          `WITH top_titles AS (
+             SELECT t.title_keys
              FROM tracks t
-             LEFT JOIN albums al ON al.id = t.album_id
-             LEFT JOIN artists aa ON aa.id = al.artist_id
-             LEFT JOIN artists ta ON ta.id = t.artist_id
-             WHERE t.approved = true AND t.title_keys = ANY(ARRAY(SELECT title_keys FROM top_titles))
-           ) copies
-           ORDER BY title_group, artist_group, favorite DESC, on_album DESC, id
-         )
-         SELECT id FROM songs
-         ORDER BY (title_keys ~ $2) DESC, favorite DESC, (title_keys ~ $3) DESC, title_keys, title_group, id
-         LIMIT $5`,
-        [...keypadPatterns(taps), userId, limit]
-      )
-      return rows.map((r) => r.id)
+             LEFT JOIN favorites f ON f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id
+             WHERE t.approved = true AND ($7::text IS NULL OR t.title_keys ~ $7) AND t.title_keys ~ $1
+               AND ($6::text IS NULL OR t.title_keys !~ $6)
+             GROUP BY t.title_keys
+             ORDER BY (t.title_keys ~ $2) DESC, bool_or(f.id IS NOT NULL) DESC, (t.title_keys ~ $3) DESC, t.title_keys
+             LIMIT $5
+           ),
+           songs AS (
+             SELECT DISTINCT ON (title_group, artist_group) id, title_keys, title_group, favorite
+             FROM (
+               SELECT t.id, t.title_keys,
+                 lower(t.title) COLLATE "C" AS title_group,
+                 lower(coalesce(ta.name, aa.name, '')) COLLATE "C" AS artist_group,
+                 EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id) AS favorite,
+                 coalesce(NOT al.is_compilation, false) AS on_album
+               FROM tracks t
+               LEFT JOIN albums al ON al.id = t.album_id
+               LEFT JOIN artists aa ON aa.id = al.artist_id
+               LEFT JOIN artists ta ON ta.id = t.artist_id
+               WHERE t.approved = true AND t.title_keys = ANY(ARRAY(SELECT title_keys FROM top_titles))
+             ) copies
+             ORDER BY title_group, artist_group, favorite DESC, on_album DESC, id
+           )
+           SELECT id FROM songs
+           ORDER BY (title_keys ~ $2) DESC, favorite DESC, (title_keys ~ $3) DESC, title_keys, title_group, id
+           LIMIT $5`,
+          [...patterns, userId, rowLimit, exclude, narrow]
+        )
+        return rows.map((r) => r.id)
+      })
     },
 
     // Artists, albums and playlists matching the taps (#112), best first: whole
-    // name, then favorites, then start of the name, then alphabetical. Artists
+    // name, then favorites, then start of the name, then alphabetical; near
+    // matches (#113) follow all of these in the same order. Artists
     // are those with an approved track of their own or an album holding one;
     // albums exclude _Singles; playlists are those GET /playlists lists.
     async findKeypadNames(taps: string[], userId: number, limit: number): Promise<KeypadName[]> {
-      const { rows } = await pool.query<KeypadName>(
-        `WITH names AS (
-           SELECT 'artist' AS kind, a.id, a.name, '' AS subtitle, a.name_keys AS keys
-           FROM artists a
-           -- Scalar subqueries, not EXISTS: ORed EXISTS reads every track twice,
-           -- where these probe an index for just the artists whose name matched.
-           WHERE a.name_keys ~ $1 AND (
-             (SELECT true FROM tracks t WHERE t.artist_id = a.id AND t.approved = true LIMIT 1)
-             OR (
-               SELECT true FROM albums al INNER JOIN tracks t ON t.album_id = al.id
-               WHERE al.artist_id = a.id AND t.approved = true LIMIT 1
+      return withNearMatches(taps, limit, async ({ patterns, narrow, exclude, limit: rowLimit }) => {
+        const { rows } = await pool.query<KeypadName>(
+          `WITH names AS (
+             SELECT 'artist' AS kind, a.id, a.name, '' AS subtitle, a.name_keys AS keys
+             FROM artists a
+             -- Scalar subqueries, not EXISTS: ORed EXISTS reads every track twice,
+             -- where these probe an index for just the artists whose name matched.
+             WHERE ($7::text IS NULL OR a.name_keys ~ $7) AND a.name_keys ~ $1 AND ($6::text IS NULL OR a.name_keys !~ $6) AND (
+               (SELECT true FROM tracks t WHERE t.artist_id = a.id AND t.approved = true LIMIT 1)
+               OR (
+                 SELECT true FROM albums al INNER JOIN tracks t ON t.album_id = al.id
+                 WHERE al.artist_id = a.id AND t.approved = true LIMIT 1
+               )
              )
+             UNION ALL
+             SELECT 'album', al.id, al.title, coalesce(aa.name, ''), al.title_keys
+             FROM albums al
+             INNER JOIN artists aa ON aa.id = al.artist_id
+             WHERE ($7::text IS NULL OR al.title_keys ~ $7) AND al.title_keys ~ $1 AND ($6::text IS NULL OR al.title_keys !~ $6) AND al.title <> '_Singles'
+               AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id AND t.approved = true)
+             UNION ALL
+             SELECT 'playlist', p.id, p.name, '', p.name_keys
+             FROM playlists p
+             WHERE ($7::text IS NULL OR p.name_keys ~ $7) AND p.name_keys ~ $1 AND ($6::text IS NULL OR p.name_keys !~ $6) AND p.auto_generated IS NULL
            )
-           UNION ALL
-           SELECT 'album', al.id, al.title, coalesce(aa.name, ''), al.title_keys
-           FROM albums al
-           INNER JOIN artists aa ON aa.id = al.artist_id
-           WHERE al.title_keys ~ $1 AND al.title <> '_Singles'
-             AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id AND t.approved = true)
-           UNION ALL
-           SELECT 'playlist', p.id, p.name, '', p.name_keys
-           FROM playlists p
-           WHERE p.name_keys ~ $1 AND p.auto_generated IS NULL
-         )
-         SELECT kind, id, name, subtitle,
-           EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $4 AND f.kind = n.kind AND f.target_id = n.id) AS favorite
-         FROM names n
-         ORDER BY (keys ~ $2) DESC, favorite DESC, (keys ~ $3) DESC, name COLLATE "und-x-icu", kind, id
-         LIMIT $5`,
-        [...keypadPatterns(taps), userId, limit]
-      )
-      return rows
+           SELECT kind, id, name, subtitle,
+             EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $4 AND f.kind = n.kind AND f.target_id = n.id) AS favorite
+           FROM names n
+           ORDER BY (keys ~ $2) DESC, favorite DESC, (keys ~ $3) DESC, name COLLATE "und-x-icu", kind, id
+           LIMIT $5`,
+          [...patterns, userId, rowLimit, exclude, narrow]
+        )
+        return rows
+      })
     },
 
     async fetchPlaylistsWithCounts(ids: number[]) {
