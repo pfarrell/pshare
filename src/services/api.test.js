@@ -38,6 +38,16 @@ describe('apiService query strings are unchanged', () => {
     expect(http.get).toHaveBeenLastCalledWith('/albums/random?size=30&profileId=5');
   });
 
+  // Recent.test.jsx mocks apiService, so only this checks offset reaches the URL.
+  test('recently played albums send offset only when given', () => {
+    apiService.getRecentAlbums(20, null);
+    expect(http.get).toHaveBeenLastCalledWith('/albums/recent?size=20');
+    apiService.getRecentAlbums(60, null, 0);
+    expect(http.get).toHaveBeenLastCalledWith('/albums/recent?size=60&offset=0');
+    apiService.getRecentAlbums(60, 7, 60);
+    expect(http.get).toHaveBeenLastCalledWith('/albums/recent?size=60&profileId=7&offset=60');
+  });
+
   test('random photos', () => {
     apiService.getRandomPhotos();
     expect(http.get).toHaveBeenLastCalledWith('/photos/random?size=10');

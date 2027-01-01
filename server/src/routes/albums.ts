@@ -40,15 +40,17 @@ albums.get('/random', requireAuth, async (c) => {
   return c.json(await fetchRandomAlbums(size, tagIds))
 })
 
-// GET /albums/recent?size=N&profileId=N — gated, powers Jukebox Mode's Quick
-// Hit panel (recently-played albums, most recent first). See
+// GET /albums/recent?size=N&offset=N&profileId=N — gated, powers Jukebox Mode's
+// Quick Hit panel and the Recent page (recently-played albums, most recent
+// first). See
 // docs/superpowers/specs/2026-09-20-jukebox-mode-design.md. An unrecognized or
 // non-numeric profileId means "no match", never an error.
 albums.get('/recent', requireAuth, async (c) => {
   const size = Math.min(parseInt(c.req.query('size') ?? '10'), 200)
+  const offset = Math.max(parseInt(c.req.query('offset') ?? '0') || 0, 0)
   const tagIds = await resolveProfileTagIds(c.req.query('profileId'))
 
-  const rows = await albumsService.recentlyPlayed(size, tagIds)
+  const rows = await albumsService.recentlyPlayed(size, tagIds, offset)
   const albumIds = rows.rows.map((row: any) => row.id)
   const trackCounts = await countsService.trackCountsByAlbumIds(albumIds)
 

@@ -100,7 +100,8 @@ export const apiService = {
   getRandomAlbums: (size = 30, profileId = null) => api.get(`/albums/random${qs({ size, profileId })}`),
   // Recently added albums, newest approved track first (the Recent page).
   getNewestAlbums: (size = 60, offset = 0, profileId = null) => api.get(`/albums/newest${qs({ size, offset, profileId })}`),
-  getRecentAlbums: (size = 20, profileId = null) => api.get(`/albums/recent${qs({ size, profileId })}`),
+  // Recently played albums, latest play first (the Recent page, jukebox, Big Buttons).
+  getRecentAlbums: (size = 20, profileId = null, offset = null) => api.get(`/albums/recent${qs({ size, profileId, offset })}`),
   getRecentCollections: (size = 20) => api.get(`/collections/recent${qs({ size })}`),
   getRecentPlaylists: (size = 20) => api.get(`/playlists/recent${qs({ size })}`),
   getAdjacentAlbums: (id, collectionId = null) => api.get(`/album/${id}/adjacent${qs({ collection_id: collectionId })}`), // Returns { prev, next }
