@@ -3,12 +3,64 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import search from './search.js'
-import { createArtist, createAlbum, createTrack, createTag, tagTrack, tagArtist, createProfile, createUser, cleanupFixtures } from '../test/fixtures.js'
+import { createArtist, createAlbum, createTrack, createTag, tagTrack, tagArtist, createProfile, createUser, createPlaylist, createFavorite, cleanupFixtures } from '../test/fixtures.js'
 import { db } from '../db/database.js'
 
+type Name = { kind: string; id: number; name: string; subtitle: string; favorite: boolean }
+
+// A word no other row can hold, so name tests see only their own rows.
+const madeUpWord = () => 'qz' + Array.from({ length: 8 }, () => 'bdgkmnprtvz'[Math.floor(Math.random() * 11)]).join('')
+
 const userIds: number[] = []
+// Rows with names the test chose, which cleanupFixtures can't find by prefix.
+const named = { artists: [] as number[], albums: [] as number[], playlists: [] as number[] }
+
+const namedArtist = async (name: string, { song = true } = {}) => {
+  const artist = await createArtist('keypad-named')
+  await db.updateTable('artists').set({ name }).where('id', '=', artist.id).execute()
+  named.artists.push(artist.id)
+  // On an album of someone else's, so this artist owns nothing.
+  if (song) await createTrack('keypad-named', (await hostAlbum()).id, artist.id)
+  return artist
+}
+
+let host: Promise<{ id: number }> | undefined
+const hostAlbum = () => host ??= (async () => {
+  const artist = await createArtist('keypad-host')
+  const album = await createAlbum('keypad-host', artist.id)
+  await db.updateTable('albums').set({ is_compilation: true }).where('id', '=', album.id).execute()
+  return album
+})()
+
+const namedAlbum = async (title: string, artistId: number, { song = true, approved = true } = {}) => {
+  const album = await createAlbum('keypad-named', artistId)
+  await db.updateTable('albums').set({ title }).where('id', '=', album.id).execute()
+  named.albums.push(album.id)
+  if (song) {
+    const track = await createTrack('keypad-named', album.id, artistId)
+    if (!approved) await db.updateTable('tracks').set({ approved: false }).where('id', '=', track.id).execute()
+  }
+  return album
+}
+
+const namedPlaylist = async (name: string, { auto = false } = {}) => {
+  const playlist = await createPlaylist('keypad-named')
+  await db.updateTable('playlists').set({ name, auto_generated: auto ? true : null }).where('id', '=', playlist.id).execute()
+  named.playlists.push(playlist.id)
+  return playlist
+}
+
 after(async () => {
   if (userIds.length) await db.deleteFrom('favorites').where('user_id', 'in', userIds).execute()
+  if (named.albums.length) {
+    await db.deleteFrom('tracks').where('album_id', 'in', named.albums).execute()
+    await db.deleteFrom('albums').where('id', 'in', named.albums).execute()
+  }
+  if (named.artists.length) {
+    await db.deleteFrom('tracks').where('artist_id', 'in', named.artists).execute()
+    await db.deleteFrom('artists').where('id', 'in', named.artists).execute()
+  }
+  if (named.playlists.length) await db.deleteFrom('playlists').where('id', 'in', named.playlists).execute()
   await cleanupFixtures()
 })
 
@@ -50,121 +102,126 @@ const setup = async (label: string) => {
     if (tagged) await tagTrack(track.id, tag.id)
     return track
   }
-  const find = async (text: string, { sets, profileId = profile.id as number | string | null }: { sets?: string[]; profileId?: number | string | null } = {}) => {
-    const qs = new URLSearchParams({ taps: tapsFor(sets ?? await appSets(), text) })
+  const body = async (text: string, { sets, profileId = null }: { sets?: string[]; profileId?: number | string | null } = {}) => {
+    const qs = new URLSearchParams({ taps: sets ? tapsFor(sets, text) : [...text].join(',') })
     if (profileId !== null) qs.set('profileId', String(profileId))
     const res = await appWithUser(user).request(`/search/keypad?${qs}`)
     assert.equal(res.status, 200)
-    return (await res.json()).tracks as any[]
+    return await res.json() as { tracks: any[]; names: Name[] }
   }
+  const find = async (text: string, opts?: Parameters<typeof body>[1]) => (await body(text, opts)).tracks
   const ids = async (text: string, opts?: Parameters<typeof find>[1]) => (await find(text, opts)).map((t) => t.id)
   const favorite = (trackId: number) =>
     db.insertInto('favorites').values({ user_id: user.id, kind: 'track', target_id: trackId }).execute()
-  return { user, artist, album, tag, profile, song, find, ids, favorite }
+  return { user, artist, album, tag, profile, song, body, find, ids, favorite }
 }
 
 test('GET /search/keypad matches titles from any word, across breaks, punctuation and accents', async () => {
+  const w = madeUpWord()
   const { song, ids } = await setup('keypad-match')
-  const thumping = await song('Tubthumping')
-  const stop = await song("Don't Stop")
-  const curly = await song('Can’t Wait')
-  const rem = await song('R.E.M. Blues')
-  const bjork = await song('Björk (Live)')
-  const nordic = await song('Smørrebrød')
+  const thumping = await song(`Tubthumping ${w}`)
+  const stop = await song(`Don't Stop ${w}`)
+  const curly = await song(`Can’t Wait ${w}`)
+  const rem = await song(`R.E.M. Blues ${w}`)
+  const bjork = await song(`Björk (Live) ${w}`)
+  const nordic = await song(`Smørrebrød ${w}`)
 
   const expectOnly = async (text: string, track: { id: number }) =>
     assert.deepEqual(await ids(text), [track.id], text)
 
-  await expectOnly('tubthumping', thumping)
-  await expectOnly('dontstop', stop)
-  await expectOnly('stop', stop)
-  await expectOnly('cantwait', curly)
-  await expectOnly('remblues', rem)
-  await expectOnly('bjorklive', bjork)
-  await expectOnly('smorrebrod', nordic)
+  await expectOnly(`tubthumping${w}`, thumping)
+  await expectOnly(`dontstop${w}`, stop)
+  await expectOnly(`stop${w}`, stop)
+  await expectOnly(`cantwait${w}`, curly)
+  await expectOnly(`remblues${w}`, rem)
+  await expectOnly(`bjorklive${w}`, bjork)
+  await expectOnly(`smorrebrod${w}`, nordic)
   // Not from the middle of a word.
-  assert.equal((await ids('humping')).includes(thumping.id), false)
+  assert.equal((await ids(`humping${w}`)).includes(thumping.id), false)
 })
 
 test('GET /search/keypad matches whatever characters each tap covers, not the app’s keys', async () => {
+  const w = madeUpWord()
   const { song, ids } = await setup('keypad-othersets')
   const sets = ['aeiou0123456789', 'bcdfghjklm', 'npqrs', 'tvwxyz']
-  const vest = await song('Vest')
+  const vest = await song(`Vest ${w}`)
   // A near miss: these sets tell it apart from “Vest”, though other ranges may not.
-  const ueus = await song('Ueus')
-  assert.deepEqual(await ids('vest', { sets }), [vest.id])
-  assert.deepEqual(await ids('ueus', { sets }), [ueus.id])
+  const ueus = await song(`Ueus ${w}`)
+  assert.deepEqual(await ids(`vest${w}`, { sets }), [vest.id])
+  assert.deepEqual(await ids(`ueus${w}`, { sets }), [ueus.id])
 })
 
 test('GET /search/keypad ranks whole title, favorites, start of title, then title', async () => {
   const { song, ids, favorite } = await setup('keypad-rank')
-  const later = await song('Zebra Sun')
-  const startB = await song('Sunshine Beta')
-  const startA = await song('The Sunshine Alpha')
-  const starred = await song('Morning Sun')
-  const whole = await song('The Sun')
+  const word = madeUpWord()
+  const later = await song(`Zebra ${word}`)
+  const startB = await song(`${word}shine Beta`)
+  const startA = await song(`The ${word}shine Alpha`)
+  const starred = await song(`Morning ${word}`)
+  const whole = await song(`The ${word}`)
   await favorite(starred.id)
 
-  assert.deepEqual(await ids('sun'), [whole.id, starred.id, startB.id, startA.id])
-  assert.equal((await ids('sun')).includes(later.id), false) // only the top four
+  assert.deepEqual(await ids(word), [whole.id, starred.id, startB.id, startA.id])
+  assert.equal((await ids(word)).includes(later.id), false) // only the top four
 })
 
 test('GET /search/keypad gives one row per title and artist, playing favorite, then album copy, then lowest id', async () => {
+  const w = madeUpWord()
   const { artist, song, ids, favorite } = await setup('keypad-copies')
   const compilation = await createAlbum('keypad-copies-compilation', artist.id)
   await db.updateTable('albums').set({ is_compilation: true }).where('id', '=', compilation.id).execute()
   const other = await createArtist('keypad-copies-other')
 
-  await song('Waterfall', { albumId: compilation.id })
-  const onAlbum = await song('WATERFALL')
-  await song('Waterfall')
-  const cover = await song('Waterfall', { artistId: other.id })
+  await song(`Waterfall ${w}`, { albumId: compilation.id })
+  const onAlbum = await song(`WATERFALL ${w}`)
+  await song(`Waterfall ${w}`)
+  const cover = await song(`Waterfall ${w}`, { artistId: other.id })
 
-  const rows = await ids('waterfall')
+  const rows = await ids(`waterfall${w}`)
   assert.deepEqual([...rows].sort(), [onAlbum.id, cover.id].sort())
 
-  const starred = await song('waterfall', { albumId: compilation.id })
+  const starred = await song(`waterfall ${w}`, { albumId: compilation.id })
   await favorite(starred.id)
-  assert.deepEqual(await ids('waterfall'), [starred.id, cover.id])
+  assert.deepEqual(await ids(`waterfall${w}`), [starred.id, cover.id])
 })
 
 test("GET /search/keypad ignores other users' favorites", async () => {
+  const w = madeUpWord()
   const { song, ids } = await setup('keypad-otherfav')
-  const first = await song('Lantern')
-  const second = await song('Lantern')
+  const first = await song(`Lantern ${w}`)
+  const second = await song(`Lantern ${w}`)
   const other = await newUser('keypad-otherfav-other')
   await db.insertInto('favorites').values({ user_id: other.id, kind: 'track', target_id: second.id }).execute()
-  assert.deepEqual(await ids('lantern'), [first.id])
+  assert.deepEqual(await ids(`lantern${w}`), [first.id])
 })
 
 test('GET /search/keypad hides unapproved tracks', async () => {
+  const w = madeUpWord()
   const { song, ids } = await setup('keypad-unapproved')
-  const hidden = await song('Quartz')
-  const shown = await song('Quartz Two')
+  const hidden = await song(`Quartz ${w}`)
+  const shown = await song(`Quartz ${w} Two`)
   await db.updateTable('tracks').set({ approved: false }).where('id', '=', hidden.id).execute()
-  assert.deepEqual(await ids('quartz'), [shown.id])
+  assert.deepEqual(await ids(`quartz${w}`), [shown.id])
 })
 
-test('GET /search/keypad applies the profile filter by track and track-artist tags', async () => {
-  const { tag, song, ids } = await setup('keypad-profile')
-  const taggedArtist = await createArtist('keypad-profile-tagged')
-  await tagArtist(taggedArtist.id, tag.id)
-  const byTrack = await song('Pelican One')
-  const byArtist = await song('Pelican Two', { artistId: taggedArtist.id, tagged: false })
-  const neither = await song('Pelican Three', { tagged: false })
-
-  assert.deepEqual(await ids('pelican'), [byTrack.id, byArtist.id])
-  assert.equal((await ids('pelicanthree', { profileId: null })).includes(neither.id), true)
-  assert.deepEqual(await ids('pelican', { profileId: 999999999 }), [])
-  assert.deepEqual(await ids('pelican', { profileId: 'junk' }), [])
+test('GET /search/keypad ignores profileId, for songs and names', async () => {
+  const { song, find, body, profile } = await setup('keypad-profile')
+  const word = madeUpWord()
+  const untagged = await song(`${word} song`, { tagged: false })
+  const artist = await namedArtist(`${word} band`)
+  for (const profileId of [profile.id, 999999999, 'junk']) {
+    assert.deepEqual((await find(word, { profileId })).map((t) => t.id), [untagged.id], String(profileId))
+    assert.deepEqual((await body(word, { profileId })).names.map((n) => n.id), [artist.id], String(profileId))
+  }
 })
 
 test('GET /search/keypad returns tracks in the search track shape', async () => {
+  const w = madeUpWord()
   const { artist, album, song, find } = await setup('keypad-shape')
-  const track = await song('Marigold')
-  const [row] = await find('marigold')
+  const track = await song(`Marigold ${w}`)
+  const [row] = await find(`marigold${w}`)
   assert.equal(row.id, track.id)
-  assert.equal(row.title, 'Marigold')
+  assert.equal(row.title, `Marigold ${w}`)
   assert.equal(row.artist.id, artist.id)
   assert.equal(row.album.id, album.id)
   assert.match(row.url, new RegExp(`/stream/${track.id}$`))
@@ -190,12 +247,13 @@ test('GET /search/keypad rejects bad input', async () => {
 })
 
 test('GET /search/keypad writes no logs row', async () => {
+  const w = madeUpWord()
   const { song, find } = await setup('keypad-nolog')
-  await song('Juniper')
+  await song(`Juniper ${w}`)
   const newest = async () =>
     (await db.selectFrom('logs').select((eb) => eb.fn.max('id').as('id')).where('action', '=', 'search').executeTakeFirst())?.id ?? null
   const before = await newest()
-  await find('juniper')
+  await find(`juniper${w}`)
   await new Promise((resolve) => setTimeout(resolve, 100))
   assert.equal(await newest(), before)
 })
@@ -210,18 +268,148 @@ test('tracks.title_keys follows a new and a renamed track', async () => {
   assert.equal(await read(), 'strasse 9')
 })
 
-test('tracks.title_keys splits words as the browser does for names', async () => {
-  // Dynamic import of a computed URL: the frontend file is outside this project's tsc root.
-  const { toWords } = await import(new URL('../../../src/big/rangeMatch.js', import.meta.url).href)
+test('tracks.title_keys drops symbols and punctuation that unaccent would turn into letters', async () => {
   const { song } = await setup('keypad-parity')
-  const titles = [
-    'Wait…What', 'Wait‥What', 'Wait․ What', '終わり。Start', '終わり｡Start', 'Mr．X', 'No﹒One', 'Wait︙What',
-    'Love©Hate', 'Love®Hate', 'Fellini 8½', '1¼Mile', 'Two⅓Three',
-    'R.E.M.', 'Don’t ‘Stop’', 'Rock\'n\'Roll', 'AC/DC', 'Ænima (Œuvre)', 'Sigur Rós – Ágætis', 'Beyonce\u0301', 'Łódź Đorđe Þór',
+  const cases: [string, string][] = [
+    ['Wait…What', 'wait what'], ['Wait‥What', 'wait what'], ['Wait․ What', 'wait what'], ['終わり。Start', 'start'],
+    ['終わり｡Start', 'start'], ['Mr．X', 'mr x'], ['No﹒One', 'no one'], ['Wait︙What', 'wait what'],
+    ['Love©Hate', 'love hate'], ['Love®Hate', 'love hate'], ['Fellini 8½', 'fellini 8'], ['1¼Mile', '1 mile'], ['Two⅓Three', 'two three'],
+    ['R.E.M.', 'rem'], ['Don’t ‘Stop’', 'dont stop'], ["Rock'n'Roll", 'rocknroll'], ['AC/DC', 'ac dc'], ['Ænima (Œuvre)', 'aenima oeuvre'],
+    ['Sigur Rós – Ágætis', 'sigur ros agaetis'], ['Beyonce\u0301', 'beyonce'], ['Łódź Đorđe Þór', 'lodz dorde thor'], ['Mø', 'mo'],
   ]
-  for (const title of titles) {
+  for (const [title, keys] of cases) {
     const track = await song(title)
     const row = await db.selectFrom('tracks').select('title_keys').where('id', '=', track.id).executeTakeFirstOrThrow()
-    assert.equal(row.title_keys, toWords(title).join(' '), title)
+    assert.equal(row.title_keys, keys, title)
+  }
+})
+
+// The names a search for `word` (one exact letter per tap) answers with.
+const namesFor = async (word: string, user?: { id: number }) => {
+  const res = await appWithUser(user ?? await newUser('keypad-names-user')).request(`/search/keypad?taps=${[...word].join(',')}`)
+  assert.equal(res.status, 200)
+  return (await res.json()).names as Name[]
+}
+const shown = (names: Name[]) => names.map((n) => n.name)
+
+test('names match from any word, across breaks, punctuation and accents', async () => {
+  const word = madeUpWord()
+  const cases: [string, string][] = [
+    [`The ${word}les`, `${word}les`],
+    [`The ${word}tles`, `the${word}tles`],
+    [`Miles ${word}avis`, `${word}avis`],
+    [`Ha ${word}miles`, `ha${word}miles`],
+    [`AC/DC ${word}`, `acdc${word}`],
+    [`R.E.M. ${word}`, `rem${word}`],
+    [`Björk ${word}`, `bjork${word}`],
+    [`Guns N’ ${word}oses`, `gunsn${word}oses`],
+  ]
+  for (const [name] of cases) await namedArtist(name)
+  for (const [name, typed] of cases) assert.deepEqual(shown(await namesFor(typed)), [name], typed)
+  // Not from the middle of a word.
+  assert.deepEqual(await namesFor(`${word.slice(1)}les`), [])
+})
+
+test('names match whatever characters each tap covers', async () => {
+  const word = madeUpWord()
+  await namedArtist(`${word} 2`)
+  const sets = ['aeiou0123456789', 'bcdfghjklm', 'npqrs', 'tvwxyz']
+  const res = await appWithUser(await newUser('keypad-names-sets')).request(`/search/keypad?taps=${tapsFor(sets, `${word}2`)}`)
+  assert.ok((await res.json()).names.some((n: Name) => n.name === `${word} 2`))
+})
+
+test('names rank whole name, then favorite, then start of name, then name', async () => {
+  const word = madeUpWord()
+  const user = await newUser('keypad-names-rank')
+  await namedArtist(`Zed ${word}`)
+  await namedArtist(`${word}ot`)
+  await namedArtist(`${word}ey`)
+  const young = await namedArtist(`Young ${word}`)
+  await namedArtist(`The ${word}ots`)
+  await namedArtist(word)
+  await createFavorite(user.id, 'artist', young.id)
+
+  const names = await namesFor(word, user)
+  assert.deepEqual(shown(names), [word, `Young ${word}`, `${word}ey`, `${word}ot`])
+  assert.deepEqual(names.map((n) => n.favorite), [false, true, false, false])
+})
+
+test('a leading "The" does not count against a whole-name match', async () => {
+  const word = madeUpWord()
+  const user = await newUser('keypad-names-the')
+  const band = await namedArtist(`${word} Band`)
+  await namedArtist(`The ${word}`)
+  await createFavorite(user.id, 'artist', band.id)
+  assert.deepEqual(shown(await namesFor(word, user)), [`The ${word}`, `${word} Band`])
+})
+
+test('names answer artists, albums and playlists, with subtitle and favorite', async () => {
+  const word = madeUpWord()
+  const user = await newUser('keypad-names-kinds')
+  const artist = await namedArtist(`${word} a`)
+  const album = await namedAlbum(`${word} b`, artist.id)
+  const playlist = await namedPlaylist(`${word} c`)
+  await createFavorite(user.id, 'album', album.id)
+  await createFavorite(user.id, 'playlist', playlist.id)
+  // Another kind's favorite with the same id must not count.
+  await createFavorite(user.id, 'track', artist.id)
+  const other = await newUser('keypad-names-kinds-other')
+  await createFavorite(other.id, 'artist', artist.id)
+
+  assert.deepEqual(await namesFor(word, user), [
+    { kind: 'album', id: album.id, name: `${word} b`, subtitle: `${word} a`, favorite: true },
+    { kind: 'playlist', id: playlist.id, name: `${word} c`, subtitle: '', favorite: true },
+    { kind: 'artist', id: artist.id, name: `${word} a`, subtitle: '', favorite: false },
+  ])
+})
+
+test('artists with songs only on _Singles or compilations are found', async () => {
+  const word = madeUpWord()
+  const guest = await namedArtist(`${word} guest`) // on someone else's compilation
+  const single = await namedArtist(`${word} single`, { song: false })
+  await namedAlbum('_Singles', single.id)
+  assert.deepEqual((await namesFor(word)).map((n) => n.id), [guest.id, single.id])
+})
+
+test('an album artist with no track of their own is found', async () => {
+  const word = madeUpWord()
+  const owner = await namedArtist(`${word} owner`, { song: false })
+  const album = await namedAlbum(`${madeUpWord()} album`, owner.id, { song: false })
+  const guest = await namedArtist(`${madeUpWord()} guest`, { song: false })
+  await createTrack('keypad-named', album.id, guest.id)
+  assert.deepEqual((await namesFor(word)).map((n) => n.id), [owner.id])
+})
+
+test('names leave out what has no approved track, _Singles and auto-generated playlists', async () => {
+  const word = madeUpWord()
+  const idle = await namedArtist(`${word} idle`, { song: false })
+  const pending = await namedArtist(`${word} pending`, { song: false })
+  await namedAlbum(`${word} unapproved`, pending.id, { approved: false })
+  await namedAlbum(`${word} empty`, idle.id, { song: false })
+  await namedPlaylist(`${word} auto`, { auto: true })
+  assert.deepEqual(await namesFor(word), [])
+
+  const artist = await namedArtist(`${madeUpWord()} maker`)
+  const singles = await namedAlbum('_Singles', artist.id)
+  const res = await appWithUser(await newUser('keypad-names-singles')).request('/search/keypad?taps=s,i,n,g,l,e,s')
+  assert.equal((await res.json()).names.some((n: Name) => n.kind === 'album' && n.id === singles.id), false)
+})
+
+test('name keys follow new and renamed rows, and split words as the browser does', async () => {
+  const titles = ["  R.E.M. — Don't Stop (Björk’s Smørrebrød & Œuvre) ", 'Wait…What', 'Love©Hate 8½', 'Łódź Đorđe Þór']
+  const expected = ['rem dont stop bjorks smorrebrod oeuvre', 'wait what', 'love hate 8', 'lodz dorde thor']
+  const artist = await namedArtist('start', { song: false })
+  const album = await namedAlbum('start', artist.id, { song: false })
+  const playlist = await namedPlaylist('start')
+  for (const [i, title] of titles.entries()) {
+    await db.updateTable('artists').set({ name: title }).where('id', '=', artist.id).execute()
+    await db.updateTable('albums').set({ title }).where('id', '=', album.id).execute()
+    await db.updateTable('playlists').set({ name: title }).where('id', '=', playlist.id).execute()
+    const keys = await Promise.all([
+      db.selectFrom('artists').select('name_keys as keys').where('id', '=', artist.id).executeTakeFirstOrThrow(),
+      db.selectFrom('albums').select('title_keys as keys').where('id', '=', album.id).executeTakeFirstOrThrow(),
+      db.selectFrom('playlists').select('name_keys as keys').where('id', '=', playlist.id).executeTakeFirstOrThrow(),
+    ])
+    assert.deepEqual(keys.map((row) => row.keys), [expected[i], expected[i], expected[i]], title)
   }
 })

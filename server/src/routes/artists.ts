@@ -415,7 +415,9 @@ artists.get('/:id', async (c) => {
 // the artist page's own albums grid, including the "_Singles" pseudo-album), shaped exactly
 // like GET /album/:id's track objects. Deliberately excludes "Appears On"/"Performances"
 // credits (guest/featured/composer/performer spots on other artists' releases) — this is a
-// shuffle of the artist's own catalog, not everything they've ever touched.
+// shuffle of the artist's own catalog, not everything they've ever touched. The exception
+// (#112): an artist whose own catalog holds nothing but "_Singles" (or nothing at all, e.g.
+// songs only on compilations) also gets the tracks credited to them elsewhere.
 artists.post('/:id/tracks/random', async (c) => {
   const artistId = parseInt(c.req.param('id'))
   if (!Number.isInteger(artistId)) return c.json({ error: 'Not found' }, 404)
@@ -430,20 +432,33 @@ artists.post('/:id/tracks/random', async (c) => {
     : []
 
   const ids = await artistIdsWithAliases(artistId)
+  const ownAlbums = sql`
+    SELECT id FROM albums WHERE artist_id IN (${sql.join(ids)})
+    UNION
+    SELECT album_id FROM artist_albums WHERE artist_id IN (${sql.join(ids)}) AND role = 'collaborator'
+  `
+  const hasOwnAlbumTracks = (await sql<{ found: boolean }>`
+    SELECT EXISTS (
+      SELECT 1 FROM albums al
+      INNER JOIN tracks t ON t.album_id = al.id AND t.approved = true
+      WHERE al.id IN (${ownAlbums}) AND al.title IS DISTINCT FROM '_Singles'
+    ) AS found
+  `.execute(db)).rows[0].found
+  // Written as a second IN list, not an OR on t.artist_id, so the usual case keeps its plan.
+  const albumTracks = sql`SELECT id FROM tracks WHERE album_id IN (${ownAlbums})`
+  const trackIds = hasOwnAlbumTracks
+    ? albumTracks
+    : sql`${albumTracks} UNION SELECT id FROM tracks WHERE artist_id IN (${sql.join(ids)})`
   const rows = await sql<any>`
     SELECT t.id, t.title, t.track_number, t.duration_sec,
            al.id as album_id, al.title as album_title, al.image_path as album_image_path, al.release_year as album_release_year,
            ar.id as artist_id, ar.name as artist_name,
            track_ar.id as track_artist_id, track_ar.name as track_artist_name
-    FROM albums al
+    FROM tracks t
+    INNER JOIN albums al ON al.id = t.album_id
     INNER JOIN artists ar ON ar.id = al.artist_id
-    INNER JOIN tracks t ON t.album_id = al.id AND t.approved = true
     LEFT JOIN artists track_ar ON track_ar.id = t.artist_id
-    WHERE al.id IN (
-            SELECT id FROM albums WHERE artist_id IN (${sql.join(ids)})
-            UNION
-            SELECT album_id FROM artist_albums WHERE artist_id IN (${sql.join(ids)}) AND role = 'collaborator'
-          )
+    WHERE t.approved = true AND t.id IN (${trackIds})
       ${excludeTrackIds.length ? sql`AND t.id NOT IN (${sql.join(excludeTrackIds)})` : sql``}
     ORDER BY random()
     LIMIT ${limit}
