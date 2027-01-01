@@ -83,6 +83,7 @@ Images are served externally: `https://patf.net/images/` in production, `/images
 - `tagFilterStore` — `activeTag` (persisted to `localStorage` as `tag-filter`). Tag filters the home feed and is shown as a chip in the header.
 - `homeModeStore` — `mode` (`'artists'` | `'albums'`, persisted to `localStorage` as `home-mode`). Controls whether Home shows an artist grid or album grid.
 - `spotifyVisibilityStore` — `show` (persisted as `show-spotify`); the header Spotify pill.
+- `recentKindStore` — `kind` (`'uploads'` | `'plays'`, persisted as `recent-kind`); the Recent page's pill (`RecentKindToggle`).
 - `artistAlbumSortStore` — `sort` (`'release'` | `'added'`, persisted as `artist-album-sort`); the Artist page's Release / Recently added control (`AlbumSortToggle`). "Added" uses each album's `added_order` from `GET /artist/:id` (`MAX(tracks.id)` over approved tracks — `albums.created_at`/`tracks.created_at` are essentially never populated, so track id is the "recently added" signal everywhere, as `/newborns` already did); Spotify albums go after local ones; year dividers only in Release mode.
 - `viewModeStore` — `mode` (`'card'` | `'list'`, persisted to `localStorage` as `browse-view-mode`). Controls whether non-admin browse grids (Home, Search, Library, Artist, Collection, TagPage, Playlists, Collections) render as square cards or compact rows on desktop; mobile always renders rows regardless of this store's value.
 
