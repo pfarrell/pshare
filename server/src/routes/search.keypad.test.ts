@@ -90,10 +90,10 @@ test('GET /search/keypad matches whatever characters each tap covers, not the ap
   const { song, ids } = await setup('keypad-othersets')
   const sets = ['aeiou0123456789', 'bcdfghjklm', 'npqrs', 'tvwxyz']
   const vest = await song('Vest')
-  // Tapped like “Vest” on the app's keys, but not with these sets.
-  const west = await song('Ueus')
+  // A near miss: these sets tell it apart from “Vest”, though other ranges may not.
+  const ueus = await song('Ueus')
   assert.deepEqual(await ids('vest', { sets }), [vest.id])
-  assert.deepEqual(await ids('ueus', { sets }), [west.id])
+  assert.deepEqual(await ids('ueus', { sets }), [ueus.id])
 })
 
 test('GET /search/keypad ranks whole title, favorites, start of title, then title', async () => {

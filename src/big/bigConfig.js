@@ -32,7 +32,8 @@ export const RECENT_TIMEOUT_MS = 10000;
 
 // The letter-range keys of Search, in reading order, and how many go on a row.
 // `chars` is every character a key stands for; digits share the first key. To try
-// other ranges, edit `label` and `chars` here: nothing else needs to change.
+// other ranges, edit `label` and `chars` here: no other code needs to change
+// (one test in BigButtons.test.jsx names the current labels).
 export const RANGE_COLUMNS = 2;
 export const RANGES = [
   { label: 'A–F', extra: '0–9', chars: 'abcdef0123456789' },
