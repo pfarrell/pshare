@@ -140,18 +140,38 @@ const nearLetters = (taps: string[]) =>
     .map((_, i) => `${keypadLetters(taps.slice(0, i + 1))} ?[a-z0-9] ?${keypadLetters(taps.slice(i + 1))}`)
     .join('|')})`
 
-// The exact matches, then, when they leave rows empty, the near ones (#113).
-// `query` is given the patterns to match and one whose matches to leave out, so
-// no row comes back twice.
+// What every near match also matches: one more tap leaves either the first half
+// of the taps or the rest unbroken. Testing this first keeps the long pattern
+// above off most rows; without it a 20-tap search takes seconds.
+const nearNarrow = (taps: string[]) => {
+  const half = Math.ceil(taps.length / 2)
+  return `(^| )${keypadLetters(taps.slice(0, half))}|${keypadLetters(taps.slice(half))}`
+}
+
+interface KeypadPass {
+  patterns: [string, string, string]
+  // Checked before the patterns, and left out of them; null on the exact pass.
+  narrow: string | null
+  exclude: string | null
+  limit: number
+}
+
+// The exact matches, then, when they leave rows empty, the near ones (#113),
+// leaving out the exact ones so no row comes back twice.
 async function withNearMatches<T>(
   taps: string[],
   limit: number,
-  query: (patterns: [string, string, string], exclude: string | null, limit: number) => Promise<T[]>
+  query: (pass: KeypadPass) => Promise<T[]>
 ): Promise<T[]> {
   const patterns = keypadPatterns(keypadLetters(taps))
-  const exact = await query(patterns, null, limit)
+  const exact = await query({ patterns, narrow: null, exclude: null, limit })
   if (exact.length >= limit || taps.length < KEYPAD_NEAR_MIN_TAPS) return exact
-  const near = await query(keypadPatterns(nearLetters(taps)), patterns[0], limit - exact.length)
+  const near = await query({
+    patterns: keypadPatterns(nearLetters(taps)),
+    narrow: nearNarrow(taps),
+    exclude: patterns[0],
+    limit: limit - exact.length,
+  })
   return [...exact, ...near]
 }
 
@@ -286,13 +306,13 @@ export function createSearchService(db: Kysely<Database>) {
     // quarter of the library: copies of a title share its letters, so the best
     // `limit` songs are always among the best `limit` sets of letters.
     async findKeypadTrackIds(taps: string[], userId: number, limit: number): Promise<number[]> {
-      return withNearMatches(taps, limit, async (patterns, exclude, rowLimit) => {
+      return withNearMatches(taps, limit, async ({ patterns, narrow, exclude, limit: rowLimit }) => {
         const { rows } = await pool.query<{ id: number }>(
           `WITH top_titles AS (
              SELECT t.title_keys
              FROM tracks t
              LEFT JOIN favorites f ON f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id
-             WHERE t.approved = true AND t.title_keys ~ $1
+             WHERE t.approved = true AND ($7::text IS NULL OR t.title_keys ~ $7) AND t.title_keys ~ $1
                AND ($6::text IS NULL OR t.title_keys !~ $6)
              GROUP BY t.title_keys
              ORDER BY (t.title_keys ~ $2) DESC, bool_or(f.id IS NOT NULL) DESC, (t.title_keys ~ $3) DESC, t.title_keys
@@ -317,7 +337,7 @@ export function createSearchService(db: Kysely<Database>) {
            SELECT id FROM songs
            ORDER BY (title_keys ~ $2) DESC, favorite DESC, (title_keys ~ $3) DESC, title_keys, title_group, id
            LIMIT $5`,
-          [...patterns, userId, rowLimit, exclude]
+          [...patterns, userId, rowLimit, exclude, narrow]
         )
         return rows.map((r) => r.id)
       })
@@ -329,14 +349,14 @@ export function createSearchService(db: Kysely<Database>) {
     // are those with an approved track of their own or an album holding one;
     // albums exclude _Singles; playlists are those GET /playlists lists.
     async findKeypadNames(taps: string[], userId: number, limit: number): Promise<KeypadName[]> {
-      return withNearMatches(taps, limit, async (patterns, exclude, rowLimit) => {
+      return withNearMatches(taps, limit, async ({ patterns, narrow, exclude, limit: rowLimit }) => {
         const { rows } = await pool.query<KeypadName>(
           `WITH names AS (
              SELECT 'artist' AS kind, a.id, a.name, '' AS subtitle, a.name_keys AS keys
              FROM artists a
              -- Scalar subqueries, not EXISTS: ORed EXISTS reads every track twice,
              -- where these probe an index for just the artists whose name matched.
-             WHERE a.name_keys ~ $1 AND ($6::text IS NULL OR a.name_keys !~ $6) AND (
+             WHERE ($7::text IS NULL OR a.name_keys ~ $7) AND a.name_keys ~ $1 AND ($6::text IS NULL OR a.name_keys !~ $6) AND (
                (SELECT true FROM tracks t WHERE t.artist_id = a.id AND t.approved = true LIMIT 1)
                OR (
                  SELECT true FROM albums al INNER JOIN tracks t ON t.album_id = al.id
@@ -347,19 +367,19 @@ export function createSearchService(db: Kysely<Database>) {
              SELECT 'album', al.id, al.title, coalesce(aa.name, ''), al.title_keys
              FROM albums al
              INNER JOIN artists aa ON aa.id = al.artist_id
-             WHERE al.title_keys ~ $1 AND ($6::text IS NULL OR al.title_keys !~ $6) AND al.title <> '_Singles'
+             WHERE ($7::text IS NULL OR al.title_keys ~ $7) AND al.title_keys ~ $1 AND ($6::text IS NULL OR al.title_keys !~ $6) AND al.title <> '_Singles'
                AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id AND t.approved = true)
              UNION ALL
              SELECT 'playlist', p.id, p.name, '', p.name_keys
              FROM playlists p
-             WHERE p.name_keys ~ $1 AND ($6::text IS NULL OR p.name_keys !~ $6) AND p.auto_generated IS NULL
+             WHERE ($7::text IS NULL OR p.name_keys ~ $7) AND p.name_keys ~ $1 AND ($6::text IS NULL OR p.name_keys !~ $6) AND p.auto_generated IS NULL
            )
            SELECT kind, id, name, subtitle,
              EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $4 AND f.kind = n.kind AND f.target_id = n.id) AS favorite
            FROM names n
            ORDER BY (keys ~ $2) DESC, favorite DESC, (keys ~ $3) DESC, name COLLATE "und-x-icu", kind, id
            LIMIT $5`,
-          [...patterns, userId, rowLimit, exclude]
+          [...patterns, userId, rowLimit, exclude, narrow]
         )
         return rows
       })

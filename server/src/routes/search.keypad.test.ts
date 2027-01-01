@@ -562,3 +562,20 @@ test('near matches work from whatever characters each tap covers', async () => {
   assert.ok(res.names.some((n) => n.id === artist.id))
   assert.ok(res.tracks.some((t) => t.id === track.id))
 })
+
+// The near query narrows the rows on half of the taps first, so try every place
+// a tap can be skipped, with an even and an odd number of taps.
+test('a tap skipped anywhere between the first and last is forgiven', async () => {
+  const { song, body } = await setup('keypad-near-anywhere')
+  for (const length of [7, 8]) {
+    const w = madeUpWord().slice(0, length)
+    const artist = await namedArtist(`${w.slice(0, 3)} ${w.slice(3)}`)
+    const track = await song(`${w.slice(0, 3)} ${w.slice(3)}`)
+    for (let skip = 1; skip < length - 1; skip++) {
+      const typed = w.slice(0, skip) + w.slice(skip + 1)
+      const res = await body(typed)
+      assert.ok(res.names.some((n) => n.id === artist.id), `${w} as ${typed}`)
+      assert.ok(res.tracks.some((t) => t.id === track.id), `${w} as ${typed}`)
+    }
+  }
+})
