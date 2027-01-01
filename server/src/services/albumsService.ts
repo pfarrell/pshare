@@ -54,7 +54,7 @@ export function createAlbumsService(db: Kysely<Database>) {
       `.execute(db)
     },
 
-    async recentlyPlayed(size: number, tagIds: number[] | null = null) {
+    async recentlyPlayed(size: number, tagIds: number[] | null = null, offset = 0) {
       if (tagIds && tagIds.length === 0) return { rows: [] } as any
 
       const tagFilter = tagIds
@@ -83,8 +83,8 @@ export function createAlbumsService(db: Kysely<Database>) {
         WHERE al.image_path IS NOT NULL AND al.image_path != ''
           AND al.title != '_Singles'
           ${tagFilter}
-        ORDER BY p.last_played DESC
-        LIMIT ${size}
+        ORDER BY p.last_played DESC, al.id DESC
+        LIMIT ${size} OFFSET ${offset}
       `.execute(db)
     },
 

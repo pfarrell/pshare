@@ -56,7 +56,7 @@ Images are served externally: `https://patf.net/images/` in production, `/images
 - `/spotify/album/:spotifyId` — a Spotify album the library doesn't own (experimental, #72; reached from the artist page grid)
 - `/spotify/artist/:spotifyId` — a Spotify artist (experimental, #72; reached from a Spotify search result)
 - `/library` — User library
-- `/recent` — recently added albums (newest approved track first, via `GET /albums/newest`; follows the profile filter; "Load more" paging). Linked from the logged-in hamburger menu only
+- `/recent` — recently added or recently played albums, switched by a Recent uploads / Recent plays pill (`RecentKindToggle`, choice in `recentKindStore`, persisted as `recent-kind`, default uploads). Uploads: newest approved track first, via `GET /albums/newest`. Plays: latest play first, via `GET /albums/recent` (everyone's plays; leaves out albums with no cover). Both follow the profile filter and page with "Load more". Linked from the logged-in hamburger menu only
 - `/playlists`, `/playlist/:id` — Playlists list and detail
 - `/collections`, `/collection/:id` — Collections list and detail
 - `/tags/:name` — Tag browse
@@ -141,7 +141,7 @@ Images are served externally: `https://patf.net/images/` in production, `/images
 **Route modules** (`server/src/routes/`):
 - `auth` (`/auth`) — login, logout, signup, `/auth/me`, default-tag update
 - `artists` (`/artists`, `/artist`) — list, random (tag-filterable), detail; singular alias used by frontend
-- `albums` (`/albums`, `/album`) — list, random (tag-filterable), detail; singular alias. `/albums/recent` is the jukebox's recently *played*; `/albums/newest?size=&offset=&profileId=` is recently *added* (Recent page; excludes `_Singles`)
+- `albums` (`/albums`, `/album`) — list, random (tag-filterable), detail; singular alias. `/albums/recent?size=&offset=&profileId=` is recently *played* (jukebox, Big Buttons, Recent page's plays); `/albums/newest?size=&offset=&profileId=` is recently *added* (Recent page; excludes `_Singles`)
 - `search` (`/search`) — full-text search across artists, albums, tracks, playlists; `/search/spotify` (experimental, #72) drops query-unrelated Spotify artists and tags every Spotify item with `localId` from a whole-library exact-normalized-name match (`services/spotifyLibraryMatch.ts`). Only artists/albums with an approved track count as owned, the same rule local search uses, so a stub row (an artist with no albums or tracks) can't hide a Spotify result that local search won't show either
   - `GET /search/keypad?taps=abcdef,ghijkl&profileId=` — Big Buttons song search (#96, logged in): each set is the characters one tap covers (2–64 sets of `a-z0-9`). `searchService.findKeypadTrackIds` regex-matches `tracks.title_keys` from the start of any word; one row per title and artist (favorited copy, else non-compilation album, else lowest id); returns `{ tracks }`, the top 4, in search's track shape. Writes no `logs` row
   - `GET /search/spotify?q=` — Spotify catalog search (Client Credentials, `services/spotify.ts`); returns `{ configured, tracks, albums, artists }`, `configured: false` with empty lists when `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` are unset; 429 passthrough with `retryAfter`, 502 on other upstream errors
