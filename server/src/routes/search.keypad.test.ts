@@ -185,6 +185,23 @@ test('GET /search/keypad gives one row per title and artist, playing favorite, t
   assert.deepEqual(await ids(`waterfall${w}`), [starred.id, cover.id])
 })
 
+// Songs are ranked on their letters before the rows are told apart by title.
+test('GET /search/keypad gives titles that share their letters a row each, without crowding out others', async () => {
+  const { song, ids, favorite } = await setup('keypad-sameletters')
+  const w = madeUpWord()
+  const plain = await song(`Dont ${w}`)
+  const apostrophe = await song(`Don't ${w}`)
+  const dotted = await song(`D.ont ${w}`)
+  const longer = await song(`Dont ${w} Again`)
+  const starred = await song(`Dont ${w} Ever`)
+  await favorite(starred.id)
+
+  const rows = await ids(`dont${w}`)
+  assert.deepEqual(rows.slice(0, 3).sort(), [plain.id, apostrophe.id, dotted.id].sort())
+  assert.deepEqual(rows.slice(3), [starred.id])
+  assert.equal(rows.includes(longer.id), false)
+})
+
 test("GET /search/keypad ignores other users' favorites", async () => {
   const w = madeUpWord()
   const { song, ids } = await setup('keypad-otherfav')

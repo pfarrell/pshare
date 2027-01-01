@@ -254,10 +254,22 @@ export function createSearchService(db: Kysely<Database>) {
     },
 
     // Songs matching the taps: one row per title and artist, best first (the
-    // same order as findKeypadNames).
+    // same order as findKeypadNames). Titles are ranked on their letters alone
+    // before anything is joined, since two taps can match a quarter of the
+    // library: copies of a title share its letters, so the best `limit` songs
+    // are always among the best `limit` sets of letters.
     async findKeypadTrackIds(taps: string[], userId: number, limit: number): Promise<number[]> {
       const { rows } = await pool.query<{ id: number }>(
-        `WITH songs AS (
+        `WITH top_titles AS (
+           SELECT t.title_keys
+           FROM tracks t
+           LEFT JOIN favorites f ON f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id
+           WHERE t.approved = true AND t.title_keys ~ $1
+           GROUP BY t.title_keys
+           ORDER BY (t.title_keys ~ $2) DESC, bool_or(f.id IS NOT NULL) DESC, (t.title_keys ~ $3) DESC, t.title_keys
+           LIMIT $5
+         ),
+         songs AS (
            SELECT DISTINCT ON (title_group, artist_group) id, title_keys, title_group, favorite
            FROM (
              SELECT t.id, t.title_keys,
@@ -269,7 +281,7 @@ export function createSearchService(db: Kysely<Database>) {
              LEFT JOIN albums al ON al.id = t.album_id
              LEFT JOIN artists aa ON aa.id = al.artist_id
              LEFT JOIN artists ta ON ta.id = t.artist_id
-             WHERE t.approved = true AND t.title_keys ~ $1
+             WHERE t.approved = true AND t.title_keys = ANY(ARRAY(SELECT title_keys FROM top_titles))
            ) copies
            ORDER BY title_group, artist_group, favorite DESC, on_album DESC, id
          )
@@ -290,11 +302,13 @@ export function createSearchService(db: Kysely<Database>) {
         `WITH names AS (
            SELECT 'artist' AS kind, a.id, a.name, '' AS subtitle, a.name_keys AS keys
            FROM artists a
+           -- Scalar subqueries, not EXISTS: ORed EXISTS reads every track twice,
+           -- where these probe an index for just the artists whose name matched.
            WHERE a.name_keys ~ $1 AND (
-             EXISTS (SELECT 1 FROM tracks t WHERE t.artist_id = a.id AND t.approved = true)
-             OR EXISTS (
-               SELECT 1 FROM albums al INNER JOIN tracks t ON t.album_id = al.id
-               WHERE al.artist_id = a.id AND t.approved = true
+             (SELECT true FROM tracks t WHERE t.artist_id = a.id AND t.approved = true LIMIT 1)
+             OR (
+               SELECT true FROM albums al INNER JOIN tracks t ON t.album_id = al.id
+               WHERE al.artist_id = a.id AND t.approved = true LIMIT 1
              )
            )
            UNION ALL
