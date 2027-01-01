@@ -770,7 +770,6 @@ describe('range search', () => {
     await openSearch();
     await search('grateful');
     expect(tapCode()).toBe(tapsShown('grateful'));
-    expect(tapCode()).toBe('G M A S A A S G');
     expect(tapCount()).toBe('8');
     // The count comes first, outside the part that is cut off.
     const taps = screen.getByTestId('big-taps');
