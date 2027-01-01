@@ -6,6 +6,8 @@ import pg from 'pg'
 interface ArtistTable {
   id: Generated<number>
   name: string
+  // #112: generated from name (migration 072) for keypad search; never written.
+  name_keys: ColumnType<string | null, never, never>
   image_path: string | null
   wikipedia: string | null
   musicbrainz_id: string | null
@@ -19,6 +21,8 @@ interface ArtistTable {
 interface AlbumTable {
   id: Generated<number>
   title: string
+  // #112: generated from title (migration 072) for keypad search; never written.
+  title_keys: ColumnType<string | null, never, never>
   artist_id: number
   release_year: string | null
   disc_number: number | null
@@ -75,6 +79,8 @@ interface MediaFileTable {
 interface PlaylistTable {
   id: Generated<number>
   name: string
+  // #112: generated from name (migration 072) for keypad search; never written.
+  name_keys: ColumnType<string | null, never, never>
   user_id: number | null
   auto_generated: boolean | null
   image_path: string | null

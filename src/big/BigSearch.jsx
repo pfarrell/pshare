@@ -1,11 +1,7 @@
-import { useEffect, useMemo } from 'react';
 import { useAuthStore } from '../stores/authStore';
-import { useProfileFilterStore } from '../stores/profileFilterStore';
 import { KIND_LABEL, NAME_ROWS, RANGES, RANGE_COLUMNS, SONG_ROWS } from './bigConfig';
-import { useBigLibraryStore } from './bigLibraryStore';
 import { useBigSearchStore } from './bigSearchStore';
-import { searchByTaps } from './rangeMatch';
-import { useSongSearch } from './useSongSearch';
+import { useKeypadSearch } from './useKeypadSearch';
 import BigRow from './BigRow';
 
 const nameRow = (item) => ({
@@ -30,15 +26,10 @@ const slots = (items, count, toRow) =>
 // changes meaning as results change.
 const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
   const userId = useAuthStore((s) => s.user?.id);
-  const profileId = useProfileFilterStore((s) => s.activeProfileId);
-  const { items, status, load } = useBigLibraryStore();
   const { taps, tap, undo, clear } = useBigSearchStore();
 
-  useEffect(() => { load(userId, profileId); }, [load, userId, profileId]);
-
-  const results = useMemo(() => searchByTaps(items, taps, RANGES), [items, taps]);
-  const songs = useSongSearch(taps, RANGES, userId, profileId);
-  const rows = [...slots(results, NAME_ROWS, nameRow), ...slots(songs.tracks, SONG_ROWS, songRow)];
+  const { names, tracks, failed, done, retry } = useKeypadSearch(taps, RANGES, userId);
+  const rows = [...slots(names, NAME_ROWS, nameRow), ...slots(tracks, SONG_ROWS, songRow)];
   // An error message is about the last pick, so changing the search drops it.
   const edit = (action) => {
     onEdit();
@@ -46,12 +37,9 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
   };
 
   let note = message;
-  if (!note && songs.failed) note = status === 'error' ? 'Couldn’t load names or songs' : 'Couldn’t search songs';
-  if (!note && status === 'loading') note = 'Loading names…';
-  if (!note && status === 'error') note = 'Couldn’t load all names';
-  // Only once both searches have finished: songs.done is never true below the
-  // tap count that searches them.
-  if (!note && status === 'ready' && songs.done && !results.length && !songs.tracks.length) note = 'No matches';
+  if (!note && failed) note = 'Couldn’t search';
+  // done is never true below the tap count that searches.
+  if (!note && done && !names.length && !tracks.length) note = 'No matches';
 
   return (
     <div className="big-search">
@@ -65,8 +53,8 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
             </div>
             <div className="big-note">{note}</div>
           </div>
-          {status === 'error' && (
-            <button type="button" className="big-bar-button" onClick={() => load(userId, profileId)}>Retry</button>
+          {failed && (
+            <button type="button" className="big-bar-button" onClick={() => edit(retry)}>Retry</button>
           )}
           <button type="button" className="big-bar-button" onClick={onClose}>Back</button>
         </div>

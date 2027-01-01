@@ -26,11 +26,9 @@ describe('apiService query strings are unchanged', () => {
     expect(http.get).toHaveBeenLastCalledWith('/search?q=a%20b&offset=30');
   });
 
-  test('keypad song search sends one comma-separated set per tap', () => {
+  test('keypad search sends one comma-separated set per tap', () => {
     apiService.searchKeypad(['abc', 'stu']);
     expect(http.get).toHaveBeenLastCalledWith('/search/keypad?taps=abc%2Cstu');
-    apiService.searchKeypad(['abc', 'stu'], 2);
-    expect(http.get).toHaveBeenLastCalledWith('/search/keypad?taps=abc%2Cstu&profileId=2');
   });
 
   test('random artists/albums with and without profileId', () => {

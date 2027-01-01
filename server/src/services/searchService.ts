@@ -118,6 +118,24 @@ function buildSearchClauses(exactOnly: boolean, tagParamIndex: number | null): {
   return { exactClauses, fuzzyClauses }
 }
 
+// Big Buttons keypad search (#96, #112). `taps` holds the characters each tap
+// covers, already validated as [a-z0-9]+, so they are safe inside a regex
+// class. Matches the stored letter columns from the start of any word, running
+// on across word breaks. The three patterns are: a match at all, the whole
+// name, and a match at the start of the name (a leading "The" doesn't count).
+function keypadPatterns(taps: string[]): [string, string, string] {
+  const letters = taps.map((set) => `[${set}]`).join(' ?')
+  return [`(^| )${letters}`, `^(the )?${letters}$`, `^(the )?${letters}`]
+}
+
+export interface KeypadName {
+  kind: 'artist' | 'album' | 'playlist'
+  id: number
+  name: string
+  subtitle: string
+  favorite: boolean
+}
+
 // A dedicated client (not pool.query) is required here: the fuzzy branch needs
 // `pg_trgm.similarity_threshold` set on the SAME connection as the parameterized
 // SELECT that follows, so the GIN index (built for that threshold's `%` operator)
@@ -235,20 +253,23 @@ export function createSearchService(db: Kysely<Database>) {
       return rows.map((r) => r.id)
     },
 
-    // Big Buttons keypad search (#96). `taps` holds the characters each tap
-    // covers, already validated as [a-z0-9]+, so they are safe inside a regex
-    // class. Matches tracks.title_keys from the start of any word, running on
-    // across word breaks; one row per title and artist, best first (the same
-    // order as src/big/rangeMatch.js).
-    async findKeypadTrackIds(taps: string[], userId: number, limit: number, tagIds: number[] | null = null): Promise<number[]> {
-      if (tagIds && tagIds.length === 0) return []
-      const letters = taps.map((set) => `[${set}]`).join(' ?')
-      const tagFilter = tagIds ? `AND ${trackTagMatchSql('t', '$6')}` : ''
-      const params: unknown[] = [`(^| )${letters}`, `^(the )?${letters}$`, `^(the )?${letters}`, userId, limit]
-      if (tagIds) params.push(tagIds)
-
+    // Songs matching the taps: one row per title and artist, best first (the
+    // same order as findKeypadNames). Titles are ranked on their letters alone
+    // before anything is joined, since two taps can match a quarter of the
+    // library: copies of a title share its letters, so the best `limit` songs
+    // are always among the best `limit` sets of letters.
+    async findKeypadTrackIds(taps: string[], userId: number, limit: number): Promise<number[]> {
       const { rows } = await pool.query<{ id: number }>(
-        `WITH songs AS (
+        `WITH top_titles AS (
+           SELECT t.title_keys
+           FROM tracks t
+           LEFT JOIN favorites f ON f.user_id = $4 AND f.kind = 'track' AND f.target_id = t.id
+           WHERE t.approved = true AND t.title_keys ~ $1
+           GROUP BY t.title_keys
+           ORDER BY (t.title_keys ~ $2) DESC, bool_or(f.id IS NOT NULL) DESC, (t.title_keys ~ $3) DESC, t.title_keys
+           LIMIT $5
+         ),
+         songs AS (
            SELECT DISTINCT ON (title_group, artist_group) id, title_keys, title_group, favorite
            FROM (
              SELECT t.id, t.title_keys,
@@ -260,16 +281,55 @@ export function createSearchService(db: Kysely<Database>) {
              LEFT JOIN albums al ON al.id = t.album_id
              LEFT JOIN artists aa ON aa.id = al.artist_id
              LEFT JOIN artists ta ON ta.id = t.artist_id
-             WHERE t.approved = true AND t.title_keys ~ $1 ${tagFilter}
+             WHERE t.approved = true AND t.title_keys = ANY(ARRAY(SELECT title_keys FROM top_titles))
            ) copies
            ORDER BY title_group, artist_group, favorite DESC, on_album DESC, id
          )
          SELECT id FROM songs
          ORDER BY (title_keys ~ $2) DESC, favorite DESC, (title_keys ~ $3) DESC, title_keys, title_group, id
          LIMIT $5`,
-        params
+        [...keypadPatterns(taps), userId, limit]
       )
       return rows.map((r) => r.id)
+    },
+
+    // Artists, albums and playlists matching the taps (#112), best first: whole
+    // name, then favorites, then start of the name, then alphabetical. Artists
+    // are those with an approved track of their own or an album holding one;
+    // albums exclude _Singles; playlists are those GET /playlists lists.
+    async findKeypadNames(taps: string[], userId: number, limit: number): Promise<KeypadName[]> {
+      const { rows } = await pool.query<KeypadName>(
+        `WITH names AS (
+           SELECT 'artist' AS kind, a.id, a.name, '' AS subtitle, a.name_keys AS keys
+           FROM artists a
+           -- Scalar subqueries, not EXISTS: ORed EXISTS reads every track twice,
+           -- where these probe an index for just the artists whose name matched.
+           WHERE a.name_keys ~ $1 AND (
+             (SELECT true FROM tracks t WHERE t.artist_id = a.id AND t.approved = true LIMIT 1)
+             OR (
+               SELECT true FROM albums al INNER JOIN tracks t ON t.album_id = al.id
+               WHERE al.artist_id = a.id AND t.approved = true LIMIT 1
+             )
+           )
+           UNION ALL
+           SELECT 'album', al.id, al.title, coalesce(aa.name, ''), al.title_keys
+           FROM albums al
+           INNER JOIN artists aa ON aa.id = al.artist_id
+           WHERE al.title_keys ~ $1 AND al.title <> '_Singles'
+             AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id AND t.approved = true)
+           UNION ALL
+           SELECT 'playlist', p.id, p.name, '', p.name_keys
+           FROM playlists p
+           WHERE p.name_keys ~ $1 AND p.auto_generated IS NULL
+         )
+         SELECT kind, id, name, subtitle,
+           EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = $4 AND f.kind = n.kind AND f.target_id = n.id) AS favorite
+         FROM names n
+         ORDER BY (keys ~ $2) DESC, favorite DESC, (keys ~ $3) DESC, name COLLATE "und-x-icu", kind, id
+         LIMIT $5`,
+        [...keypadPatterns(taps), userId, limit]
+      )
+      return rows
     },
 
     async fetchPlaylistsWithCounts(ids: number[]) {

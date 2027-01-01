@@ -4,7 +4,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Hono } from 'hono'
 import artists from './artists.js'
-import { createArtist, createAlbum, createTrack, createTag, tagArtist, createProfile, cleanupFixtures } from '../test/fixtures.js'
+import { createArtist, createAlbum, createTrack, createTag, tagArtist, createProfile, cleanupFixtures, fixtureName } from '../test/fixtures.js'
 import { db } from '../db/database.js'
 
 after(cleanupFixtures)
@@ -122,6 +122,77 @@ test('POST /artists/:id/tracks/random draws from own and collaborator albums onl
 
   assert.deepEqual([...ids].sort((a, b) => a - b), [t1.id, t2.id].sort((a, b) => a - b))
   assert.equal(ids.includes(t3.id), false)
+})
+
+const shuffled = async (artistId: number, body: Record<string, unknown> = { limit: 50 }) => {
+  const res = await appWithUser().request(`/artists/${artistId}/tracks/random`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return ((await res.json()).tracks as any[]).map((t) => t.id).sort((a, b) => a - b)
+}
+
+// An artist whose only songs are on someone else's compilation (#112).
+async function compilationOnly(label: string) {
+  const artist = await createArtist(`${label}-artist`)
+  const various = await createArtist(`${label}-various`)
+  const compilation = await createAlbum(`${label}-comp`, various.id)
+  await db.updateTable('albums').set({ is_compilation: true }).where('id', '=', compilation.id).execute()
+  const track = await createTrack(`${label}-track`, compilation.id, artist.id)
+  await createTrack(`${label}-someone-else`, compilation.id, various.id)
+  return { artist, compilation, track }
+}
+
+test('POST /artists/:id/tracks/random plays an artist who has only compilation tracks', async () => {
+  const { artist, compilation, track } = await compilationOnly('shuffle-comp-only')
+  const hidden = await createTrack('shuffle-comp-only-unapproved', compilation.id, artist.id)
+  await db.updateTable('tracks').set({ approved: false }).where('id', '=', hidden.id).execute()
+
+  assert.deepEqual(await shuffled(artist.id), [track.id])
+  assert.deepEqual(await shuffled(artist.id, { excludeTrackIds: [track.id] }), [])
+})
+
+test('POST /artists/:id/tracks/random plays both for an artist with only _Singles and compilation tracks', async () => {
+  const { artist, track } = await compilationOnly('shuffle-singles-comp')
+  const singles = await createAlbum('shuffle-singles-comp-singles', artist.id)
+  await db.updateTable('albums').set({ title: '_Singles' }).where('id', '=', singles.id).execute()
+  const single = await createTrack('shuffle-singles-comp-single', singles.id, artist.id)
+
+  try {
+    assert.deepEqual(await shuffled(artist.id), [track.id, single.id].sort((a, b) => a - b))
+  } finally {
+    // cleanupFixtures finds albums by their fixture name.
+    await db.updateTable('albums').set({ title: fixtureName('shuffle-singles-comp-singles') }).where('id', '=', singles.id).execute()
+  }
+})
+
+test('POST /artists/:id/tracks/random leaves guest tracks out for an artist with an album of their own', async () => {
+  const { artist } = await compilationOnly('shuffle-own-and-guest')
+  const own = await createAlbum('shuffle-own-and-guest-own', artist.id)
+  const ownTrack = await createTrack('shuffle-own-and-guest-own-track', own.id, artist.id)
+
+  assert.deepEqual(await shuffled(artist.id), [ownTrack.id])
+  // Even once that album's tracks are all excluded.
+  assert.deepEqual(await shuffled(artist.id, { excludeTrackIds: [ownTrack.id] }), [])
+})
+
+test('POST /artists/:main/tracks/random plays an alias\'s compilation tracks when neither has an album', async () => {
+  const main = await createArtist('shuffle-alias-comp-main')
+  const { artist: alias, track } = await compilationOnly('shuffle-alias-comp')
+  await db.updateTable('artists').set({ alias_of_artist_id: main.id }).where('id', '=', alias.id).execute()
+
+  assert.deepEqual(await shuffled(main.id), [track.id])
+})
+
+test('POST /artists/:id/tracks/random leaves guest tracks out for an artist with a collaborator album', async () => {
+  const { artist } = await compilationOnly('shuffle-collab-and-guest')
+  const other = await createArtist('shuffle-collab-and-guest-other')
+  const collab = await createAlbum('shuffle-collab-and-guest-album', other.id)
+  await db.insertInto('artist_albums').values({ artist_id: artist.id, album_id: collab.id, role: 'collaborator' }).execute()
+  const collabTrack = await createTrack('shuffle-collab-and-guest-track', collab.id, other.id)
+
+  assert.deepEqual(await shuffled(artist.id), [collabTrack.id])
 })
 
 // --- aliases -------------------------------------------------------------

@@ -161,22 +161,28 @@ search.get('/', handleSearchRequest)
 
 const KEYPAD_MAX_TAPS = 64
 const KEYPAD_SONG_LIMIT = 4
+const KEYPAD_NAME_LIMIT = 4
 const KEYPAD_TAP = /^[a-z0-9]{1,36}$/
 
-// GET /search/keypad?taps=abcdef,ghijkl&profileId= — songs for Big Buttons
-// letter-range search (#96): each comma-separated set is the characters one tap
-// covers. Called on every tap from the second, so it writes no logs row.
+// GET /search/keypad?taps=abcdef,ghijkl — names (artists, albums, playlists)
+// and songs for Big Buttons letter-range search (#96, #112): each
+// comma-separated set is the characters one tap covers. Called on every tap
+// from the second, so it writes no logs row. Profile filters never apply; a
+// profileId, which an older cached app still sends, is ignored.
 search.get('/keypad', requireAuth, async (c) => {
   const taps = (c.req.query('taps') ?? '').split(',')
   if (taps.length < 2 || taps.length > KEYPAD_MAX_TAPS || !taps.every((set) => KEYPAD_TAP.test(set))) {
     return c.json({ error: `taps must be 2 to ${KEYPAD_MAX_TAPS} comma-separated sets of a-z0-9` }, 400)
   }
 
-  const tagIds = await resolveProfileTagIds(c.req.query('profileId'))
-  const ids = await searchService.findKeypadTrackIds(taps, c.get('user' as never)['id'], KEYPAD_SONG_LIMIT, tagIds)
+  const userId: number = c.get('user' as never)['id']
+  const [names, ids] = await Promise.all([
+    searchService.findKeypadNames(taps, userId, KEYPAD_NAME_LIMIT),
+    searchService.findKeypadTrackIds(taps, userId, KEYPAD_SONG_LIMIT),
+  ])
   // fetchTracksByIds answers in database order, so restore the ranking.
   const byId = new Map((await searchService.fetchTracksByIds(ids, c)).map((t) => [t.id, t]))
-  return c.json({ tracks: ids.map((id) => byId.get(id)).filter(Boolean) })
+  return c.json({ names, tracks: ids.map((id) => byId.get(id)).filter(Boolean) })
 })
 
 // GET /search/spotify?q= — Spotify catalog matches for the "Spotify" section
