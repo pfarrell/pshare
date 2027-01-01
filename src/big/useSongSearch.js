@@ -5,7 +5,7 @@ import { SONG_MAX_TAPS, SONG_MIN_TAPS } from './bigConfig';
 const NO_TRACKS = [];
 
 // Songs matching the taps, searched on the server (#96). An answer belongs to
-// the one search that asked for it, so any change to the taps, layout, user or
+// the one search that asked for it, so any change to the taps, user or
 // profile blanks the songs at once and a late answer is never shown.
 export const useSongSearch = (taps, ranges, userId, profileId) => {
   const search = useMemo(

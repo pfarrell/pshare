@@ -1,17 +1,16 @@
 import { searchByTaps, toWords } from './rangeMatch';
-import { LAYOUTS } from './bigConfig';
+import { RANGES, RANGE_COLUMNS } from './bigConfig';
 
 const item = (name, extra = {}) => ({ kind: 'artist', id: name, name, ...extra });
 const names = (results) => results.map((r) => r.name);
 
-// The taps a user would make to spell `text` in a layout.
-const tapsFor = (text, ranges) =>
-  Array.from(text.toLowerCase(), (ch) => ranges.findIndex((r) => r.chars.includes(ch)));
+// The taps a user would make to spell `text`.
+const tapsFor = (text) =>
+  Array.from(text.toLowerCase(), (ch) => RANGES.findIndex((r) => r.chars.includes(ch)));
 
-describe.each([4, 6])('searchByTaps with %i ranges', (layout) => {
-  const { ranges } = LAYOUTS[layout];
+describe('searchByTaps', () => {
   const items = ['The Beatles', 'Miles Davis', 'AC/DC', 'R.E.M.', 'U2', 'Björk', 'Guns N’ Roses'].map((n) => item(n));
-  const find = (text) => names(searchByTaps(items, tapsFor(text, ranges), ranges));
+  const find = (text) => names(searchByTaps(items, tapsFor(text), RANGES));
 
   test.each([
     ['beatl', 'The Beatles'],
@@ -28,23 +27,24 @@ describe.each([4, 6])('searchByTaps with %i ranges', (layout) => {
   });
 
   test('does not match from the middle of a word', () => {
-    expect(names(searchByTaps([item('Xylophone')], tapsFor('phone', ranges), ranges))).toEqual([]);
+    expect(names(searchByTaps([item('Xylophone')], tapsFor('phone'), RANGES))).toEqual([]);
   });
 
   test('no taps, no results', () => {
-    expect(searchByTaps(items, [], ranges)).toEqual([]);
+    expect(searchByTaps(items, [], RANGES)).toEqual([]);
   });
 });
 
-test('every letter and digit belongs to exactly one button in each layout', () => {
-  for (const { ranges } of Object.values(LAYOUTS)) {
-    const all = ranges.map((r) => r.chars).join('');
-    expect([...all].sort().join('')).toBe('0123456789abcdefghijklmnopqrstuvwxyz');
-  }
+test('every letter and digit belongs to exactly one button', () => {
+  const all = RANGES.map((r) => r.chars).join('');
+  expect([...all].sort().join('')).toBe('0123456789abcdefghijklmnopqrstuvwxyz');
+});
+
+test('the keys fill whole rows', () => {
+  expect(RANGES.length % RANGE_COLUMNS).toBe(0);
 });
 
 test('ranks whole name, then favorite, then start of name, then name', () => {
-  const { ranges } = LAYOUTS[4];
   const items = [
     item('Zed Abba'),
     item('Abbot'),
@@ -53,14 +53,13 @@ test('ranks whole name, then favorite, then start of name, then name', () => {
     item('The Abbots'),
     item('Abb'),
   ];
-  expect(names(searchByTaps(items, tapsFor('abb', ranges), ranges)))
+  expect(names(searchByTaps(items, tapsFor('abb'), RANGES)))
     .toEqual(['Abb', 'Young Abba', 'Abbey', 'Abbot', 'The Abbots', 'Zed Abba']);
 });
 
 test('a leading "The" does not count against a whole-name match', () => {
-  const { ranges } = LAYOUTS[4];
   const items = [item('Cars Band', { favorite: true }), item('The Cars')];
-  expect(names(searchByTaps(items, tapsFor('cars', ranges), ranges))).toEqual(['The Cars', 'Cars Band']);
+  expect(names(searchByTaps(items, tapsFor('cars'), RANGES))).toEqual(['The Cars', 'Cars Band']);
 });
 
 test('toWords ignores case, accents, apostrophes and periods', () => {

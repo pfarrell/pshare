@@ -30,29 +30,13 @@ export const RECENT_PER_KIND = 3;
 // A list that takes longer than this counts as failed, so it can't stall the rest.
 export const RECENT_TIMEOUT_MS = 10000;
 
-// Letter-range layouts. `chars` is every character a button stands for; digits
-// share the first button.
-export const LAYOUTS = {
-  4: {
-    columns: 2,
-    ranges: [
-      { label: 'A–F', extra: '0–9', chars: 'abcdef0123456789' },
-      { label: 'G–L', chars: 'ghijkl' },
-      { label: 'M–R', chars: 'mnopqr' },
-      { label: 'S–Z', chars: 'stuvwxyz' },
-    ],
-  },
-  6: {
-    columns: 2,
-    ranges: [
-      { label: 'A–D', extra: '0–9', chars: 'abcd0123456789' },
-      { label: 'E–H', chars: 'efgh' },
-      { label: 'I–L', chars: 'ijkl' },
-      { label: 'M–P', chars: 'mnop' },
-      { label: 'Q–T', chars: 'qrst' },
-      { label: 'U–Z', chars: 'uvwxyz' },
-    ],
-  },
-};
-
-export const DEFAULT_LAYOUT = 4;
+// The letter-range keys of Search, in reading order, and how many go on a row.
+// `chars` is every character a key stands for; digits share the first key. To try
+// other ranges, edit `label` and `chars` here: nothing else needs to change.
+export const RANGE_COLUMNS = 2;
+export const RANGES = [
+  { label: 'A–F', extra: '0–9', chars: 'abcdef0123456789' },
+  { label: 'G–L', chars: 'ghijkl' },
+  { label: 'M–R', chars: 'mnopqr' },
+  { label: 'S–Z', chars: 'stuvwxyz' },
+];

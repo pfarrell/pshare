@@ -9,7 +9,7 @@ import { useProfileFilterStore } from '../stores/profileFilterStore';
 import { useBigSearchStore } from '../big/bigSearchStore';
 import { useBigLibraryStore } from '../big/bigLibraryStore';
 import { apiService } from '../services/api';
-import { EXIT_GUARD_MS, RECENT_TIMEOUT_MS } from '../big/bigConfig';
+import { EXIT_GUARD_MS, RANGES, RECENT_TIMEOUT_MS } from '../big/bigConfig';
 
 vi.mock('../services/api', () => ({
   apiService: {
@@ -44,6 +44,10 @@ const renderBig = (entries = ['/', '/big'], index = entries.length - 1) =>
 const button = (name) => screen.getByRole('button', { name });
 const click = (name) => fireEvent.click(button(name));
 const onTiles = () => document.querySelector('.big-tiles') !== null;
+// What a user taps to spell `text`, whatever letters each key covers.
+const rangeFor = (ch) => RANGES.find((range) => range.chars.includes(ch));
+const spell = (text) => [...text].forEach((ch) => click(new RegExp(`^${rangeFor(ch).label}`)));
+const tapsShown = (text) => [...text].map((ch) => rangeFor(ch).label).join('  ');
 // Exit ignores taps just after a return to the tiles; this taps it after that.
 const exitAfterGuard = () => {
   const later = performance.now() + EXIT_GUARD_MS;
@@ -57,8 +61,7 @@ beforeEach(() => {
   localStorage.clear();
   useAuthStore.setState({ user: { id: 1, username: 'pat' }, isAuthenticated: true });
   useProfileFilterStore.setState({ activeProfileId: null });
-  useBigSearchStore.setState({ layout: 4 });
-  useBigSearchStore.getState().reset();
+  useBigSearchStore.getState().clear();
   useBigLibraryStore.setState({ key: null, items: [], status: 'idle' });
   Object.assign(actions, {
     addTracks: vi.fn(),
@@ -234,23 +237,50 @@ describe('the overlay', () => {
     expect(actions.addTracks).not.toHaveBeenCalled();
   });
 
-  test('Search’s top bar is the layout switch, then Back', async () => {
+  test('Search’s top bar is the status, then Back', async () => {
     const { baseElement } = renderBig();
     click(/Search$/);
     await act(async () => {});
-    expect(barButtons(baseElement)).toEqual(['4 keys', 'Back']);
-    expect(baseElement.querySelector('.big-bar').firstChild).toBe(button('Switch to 6 ranges'));
+    expect(barButtons(baseElement)).toEqual(['Back']);
+    const bar = baseElement.querySelector('.big-bar');
+    expect([...bar.children].map((child) => child.className)).toEqual(['big-status', 'big-bar-button']);
   });
 
-  test('after a failed load, Retry sits between the switch and Back', async () => {
+  test('after a failed load, Retry sits between the status and Back', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     apiService.getNewestAlbums.mockRejectedValueOnce(new Error('offline'));
     const { baseElement } = renderBig();
     click(/Search$/);
     const retry = await screen.findByRole('button', { name: 'Retry' });
-    expect(barButtons(baseElement)).toEqual(['4 keys', 'Retry', 'Back']);
-    expect(retry.nextSibling).toBe(button('Back'));
+    expect(barButtons(baseElement)).toEqual(['Retry', 'Back']);
+    expect(retry.previousSibling).toHaveClass('big-status');
     expect(baseElement.querySelector('.big-bar').lastChild).toBe(button('Back'));
+  });
+
+  const keys = (root) => [...root.querySelectorAll('.big-key')].map((k) => k.textContent);
+
+  test('Search has four keys, with the digits on the first', async () => {
+    const { baseElement } = renderBig();
+    click(/Search$/);
+    await act(async () => {});
+    expect(keys(baseElement)).toEqual(['A–F0–9', 'G–L', 'M–R', 'S–Z']);
+  });
+
+  test('a phone that saved the 6-key layout opens on the configured keys', async () => {
+    const error = vi.spyOn(console, 'error');
+    localStorage.setItem('big-search', '{"layout":6}');
+    // A fresh page load: anything read from storage at import is read again.
+    vi.resetModules();
+    const { default: ReloadedBigButtons } = await import('./BigButtons');
+    const { baseElement } = render(
+      <MemoryRouter initialEntries={['/big']}><ReloadedBigButtons /></MemoryRouter>
+    );
+    click(/Search$/);
+    await act(async () => {});
+    expect(keys(baseElement)).toEqual(RANGES.map((r) => `${r.label}${r.extra ?? ''}`));
+    expect(keys(baseElement)).toHaveLength(4);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 
   test('Search’s bottom row is just Undo and Clear', async () => {
@@ -621,18 +651,15 @@ describe('range search', () => {
     return view;
   };
   const titles = (root) => [...root.querySelectorAll('.big-row-title')].map((n) => n.textContent);
-  const key = (label) => click(new RegExp(`^${label}`));
 
   test('re-ranks on every tap; Undo and Clear step back', async () => {
     const { baseElement } = await openSearch();
-    key('A–F'); // b
+    spell('b');
     expect(titles(baseElement)).toEqual(['Abbey Road', 'Beach Day']);
-    key('A–F'); // e
-    key('A–F'); // a
-    key('S–Z'); // t
+    spell('eat');
     expect(titles(baseElement)).toEqual(['The Beatles']);
     click('⌫ Undo');
-    // Back to three taps: abb, bea and bea again all fall in A–F.
+    // Back to three taps: “bea” is also how “Abbey” is tapped.
     expect(titles(baseElement)).toEqual(['Abbey Road', 'Beach Day']);
     click('Clear');
     expect(titles(baseElement)).toEqual([]);
@@ -642,7 +669,7 @@ describe('range search', () => {
   test('always has the same number of rows, filled or not', async () => {
     const { baseElement } = await openSearch();
     expect(baseElement.querySelectorAll('.big-rows > *')).toHaveLength(4);
-    key('A–F');
+    spell('b');
     expect(baseElement.querySelectorAll('.big-rows > *')).toHaveLength(4);
   });
 
@@ -650,63 +677,33 @@ describe('range search', () => {
     expect(screen.getByTestId('big-taps').textContent).toBe('Tap each letter’s range');
     expect(titles(root)).toEqual([]);
   };
-  // Taps in both layouts, ending on the 4-key one.
-  const tapBothLayouts = () => {
-    click('Switch to 6 ranges');
-    key('A–D');
-    click('Switch to 4 ranges');
-    key('A–F');
-  };
-  const expectBothLayoutsEmpty = (root) => {
-    expectEmptySearch(root);
-    click('Switch to 6 ranges');
-    expectEmptySearch(root);
-    click('Switch to 4 ranges');
-  };
-
-  test('Search opens empty in both layouts after Back', async () => {
+  test('Search opens empty after Back', async () => {
     const { baseElement } = await openSearch();
-    tapBothLayouts();
+    spell('b');
     click('Back');
     click(/Search$/);
-    expectBothLayoutsEmpty(baseElement);
+    expectEmptySearch(baseElement);
   });
 
-  test('Search opens empty in both layouts after playing a result', async () => {
+  test('Search opens empty after playing a result', async () => {
     const { baseElement } = await openSearch();
-    tapBothLayouts();
+    spell('b');
     fireEvent.click(screen.getByText('Abbey Road'));
     await waitFor(() => expect(onTiles()).toBe(true));
     click(/Search$/);
-    expectBothLayoutsEmpty(baseElement);
+    expectEmptySearch(baseElement);
   });
 
-  test('Search opens empty in both layouts after leaving Big Buttons and returning', async () => {
+  test('Search opens empty after leaving Big Buttons and returning', async () => {
     const first = await openSearch();
-    tapBothLayouts();
+    spell('b');
     click('Back');
     exitAfterGuard();
     first.unmount();
 
     const { baseElement } = renderBig();
     click(/Search$/);
-    expectBothLayoutsEmpty(baseElement);
-  });
-
-  test('the layout switch offers six ranges, each layout keeping its own search', async () => {
-    const { baseElement } = await openSearch();
-    key('A–F');
-    click('Switch to 6 ranges');
-    expect(baseElement.querySelectorAll('.big-key')).toHaveLength(6);
-    expect(titles(baseElement)).toEqual([]);
-    key('A–D'); // b
-    key('E–H'); // e
-    expect(titles(baseElement)).toEqual(['Beach Day', 'The Beatles']);
-    click('Switch to 4 ranges');
-    expect(baseElement.querySelectorAll('.big-key')).toHaveLength(4);
-    expect(screen.getByTestId('big-taps')).toHaveTextContent('A–F');
-    click('Switch to 6 ranges');
-    expect(screen.getByTestId('big-taps')).toHaveTextContent('A–D E–H');
+    expectEmptySearch(baseElement);
   });
 
   test.each([
@@ -715,9 +712,9 @@ describe('range search', () => {
     ['Beach Day', () => apiService.getPlaylist, [30], 4, { type: 'playlist', id: 30 }],
   ])('tapping %s plays it now and returns to the tiles', async (name, fetcher, args, trackId, source) => {
     await openSearch();
-    key('A–F'); // b
+    spell('b');
     // Only two name rows: The Beatles needs "bea" plus t to reach one.
-    if (name === 'The Beatles') ['A–F', 'A–F', 'S–Z'].forEach(key);
+    if (name === 'The Beatles') spell('eat');
     fireEvent.click(screen.getByText(name));
     expect(actions.unlockForGesture).toHaveBeenCalled();
     await waitFor(() => expect(onTiles()).toBe(true));
@@ -732,18 +729,18 @@ describe('range search', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     apiService.getAlbum.mockRejectedValue(new Error('offline'));
     await openSearch();
-    key('A–F');
+    spell('a');
     fireEvent.click(screen.getByText('Abbey Road'));
     expect(await screen.findByText('Couldn’t play that')).toBeInTheDocument();
     expect(screen.getByText('Abbey Road')).toBeInTheDocument();
-    expect(screen.getByTestId('big-taps').textContent).toBe('A–F');
+    expect(screen.getByTestId('big-taps').textContent).toBe(tapsShown('a'));
     // The message goes away as soon as the search changes.
-    key('A–F');
+    spell('b');
     expect(screen.queryByText('Couldn’t play that')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Abbey Road'));
     await screen.findByText('Couldn’t play that');
-    click('Switch to 6 ranges');
+    click('⌫ Undo');
     expect(screen.queryByText('Couldn’t play that')).not.toBeInTheDocument();
   });
 
@@ -751,7 +748,7 @@ describe('range search', () => {
     let releaseAlbum;
     apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { releaseAlbum = resolve; }));
     await openSearch();
-    key('A–F');
+    spell('a');
     fireEvent.click(screen.getByText('Abbey Road'));
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Beach Day'));
@@ -764,7 +761,7 @@ describe('range search', () => {
     let releaseAlbum;
     apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { releaseAlbum = resolve; }));
     await openSearch();
-    key('A–F');
+    spell('a');
     fireEvent.click(screen.getByText('Abbey Road'));
     click('Back');
     exitAfterGuard();
@@ -776,7 +773,7 @@ describe('range search', () => {
     let releaseAlbum;
     apiService.getAlbum.mockImplementation(() => new Promise((resolve) => { releaseAlbum = resolve; }));
     await openSearch();
-    key('A–F');
+    spell('a');
     fireEvent.click(screen.getByText('Abbey Road'));
     click('Back');
     click(/Favorites$/);
@@ -806,7 +803,6 @@ describe('song search', () => {
     await waitFor(() => expect(useBigLibraryStore.getState().status).toBe('ready'));
     return view;
   };
-  const key = (label) => click(new RegExp(`^${label}`));
   const rows = (root) => [...root.querySelectorAll('.big-rows > *')]
     .map((row) => row.querySelector('.big-row-title')?.textContent ?? '');
   const note = (root) => root.querySelector('.big-note').textContent;
@@ -822,14 +818,13 @@ describe('song search', () => {
   test('songs are searched from the second tap, with the characters each tap covers', async () => {
     useProfileFilterStore.setState({ activeProfileId: 2 });
     await openSearch();
-    key('S–Z');
+    const chars = (text) => [...text].map((ch) => rangeFor(ch).chars);
+    spell('t');
     expect(apiService.searchKeypad).not.toHaveBeenCalled();
-    key('S–Z');
-    expect(apiService.searchKeypad).toHaveBeenCalledWith(['stuvwxyz', 'stuvwxyz'], 2);
-    click('Switch to 6 ranges');
-    key('Q–T');
-    key('U–Z');
-    expect(apiService.searchKeypad).toHaveBeenLastCalledWith(['qrst', 'uvwxyz'], 2);
+    spell('t');
+    expect(apiService.searchKeypad).toHaveBeenCalledWith(chars('tt'), 2);
+    spell('am');
+    expect(apiService.searchKeypad).toHaveBeenLastCalledWith(chars('ttam'), 2);
     await act(async () => {});
   });
 
@@ -847,14 +842,14 @@ describe('song search', () => {
       song(7, 'Beautiful Day'), song(8, 'Bad'), song(9, 'Bed'),
     ] } });
     const { baseElement } = await openSearch();
-    key('A–F');
+    spell('b');
     expect(rows(baseElement)).toEqual(['Abbey Road', 'Beach Day', '', '']);
-    key('A–F'); // be: Beach Day, The Beatles (and Abbey)
+    spell('e'); // be: Beach Day, The Beatles (and Abbey)
     await screen.findByText('Bad');
     expect(rows(baseElement)).toEqual(['Abbey Road', 'Beach Day', 'Beautiful Day', 'Bad']);
     // No names match, and songs still keep to their own rows.
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     await screen.findByText('Bad');
     expect(rows(baseElement)).toEqual(['', '', 'Beautiful Day', 'Bad']);
   });
@@ -864,8 +859,8 @@ describe('song search', () => {
       song(7, 'Tubthumping'), song(8, 'Orphan', null),
     ] } });
     const { baseElement } = await openSearch();
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     await screen.findByText('Tubthumping');
     expect([...baseElement.querySelectorAll('.big-row-subtitle')].map((n) => n.textContent))
       .toEqual(['Song · Chumbawamba', 'Song']);
@@ -874,12 +869,12 @@ describe('song search', () => {
   test('song rows go blank on each change, and late answers are ignored', async () => {
     const answers = deferred();
     const { baseElement } = await openSearch();
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     await answer(answers[0], song(7, 'First'));
     expect(screen.getByText('First')).toBeInTheDocument();
 
-    key('A–F');
+    spell('a');
     expect(screen.queryByText('First')).not.toBeInTheDocument();
     click('⌫ Undo');
     // Same taps as the first answer, but its own search: still blank.
@@ -889,23 +884,23 @@ describe('song search', () => {
     await answer(answers[2], song(9, 'Current'));
     expect(rows(baseElement)).toEqual(['', '', 'Current', '']);
 
-    click('Switch to 6 ranges');
+    act(() => useProfileFilterStore.setState({ activeProfileId: 2 }));
     expect(screen.queryByText('Current')).not.toBeInTheDocument();
   });
 
   test('"No matches" waits for both searches and there is no count', async () => {
     const answers = deferred();
     const { baseElement } = await openSearch();
-    key('S–Z');
+    spell('t');
     // One tap: songs have not been searched, so nothing can be ruled out.
     expect(note(baseElement)).toBe('');
-    key('S–Z');
+    spell('t');
     expect(note(baseElement)).toBe('');
     await answer(answers[0]);
     expect(note(baseElement)).toBe('No matches');
 
     click('Clear');
-    key('A–F');
+    spell('a');
     expect(note(baseElement)).toBe('');
   });
 
@@ -914,8 +909,8 @@ describe('song search', () => {
     apiService.getNewestAlbums.mockImplementation(() => new Promise((resolve) => { releaseAlbums = resolve; }));
     const { baseElement } = renderBig();
     click(/Search$/);
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     await act(async () => {});
     expect(note(baseElement)).toBe('Loading names…');
     await act(async () => releaseAlbums({ data: [] }));
@@ -925,8 +920,8 @@ describe('song search', () => {
   test('a song found when no name matches is not "No matches"', async () => {
     apiService.searchKeypad.mockResolvedValue({ data: { tracks: [song(7, 'Tubthumping')] } });
     const { baseElement } = await openSearch();
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     await screen.findByText('Tubthumping');
     expect(note(baseElement)).toBe('');
   });
@@ -939,11 +934,11 @@ describe('song search', () => {
     apiService.searchKeypad.mockImplementationOnce(bad);
     apiService.searchKeypad.mockResolvedValue({ data: { tracks: [song(7, 'Bee')] } });
     const { baseElement } = await openSearch();
-    key('A–F');
-    key('A–F');
+    spell('a');
+    spell('a');
     expect(await screen.findByText('Couldn’t search songs')).toBeInTheDocument();
     expect(rows(baseElement)).toEqual(['Abbey Road', 'Beach Day', '', '']);
-    key('A–F');
+    spell('a');
     expect(screen.queryByText('Couldn’t search songs')).not.toBeInTheDocument();
     expect(await screen.findByText('Bee')).toBeInTheDocument();
   });
@@ -952,8 +947,8 @@ describe('song search', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     apiService.searchKeypad.mockRejectedValue(new Error('offline'));
     const { baseElement } = await openSearch();
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     await screen.findByText('Couldn’t search songs');
     expect(note(baseElement)).toBe('Couldn’t search songs');
   });
@@ -964,8 +959,8 @@ describe('song search', () => {
     apiService.searchKeypad.mockRejectedValue(new Error('offline'));
     renderBig();
     click(/Search$/);
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     expect(await screen.findByText('Couldn’t load names or songs')).toBeInTheDocument();
     expect(button('Retry')).toBeInTheDocument();
   });
@@ -974,8 +969,8 @@ describe('song search', () => {
     const found = song(7, 'Tubthumping');
     apiService.searchKeypad.mockResolvedValue({ data: { tracks: [found] } });
     await openSearch();
-    key('S–Z');
-    key('S–Z');
+    spell('t');
+    spell('t');
     fireEvent.click(await screen.findByText('Tubthumping'));
     expect(actions.unlockForGesture).toHaveBeenCalled();
     await playedWith([found]);

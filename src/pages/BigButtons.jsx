@@ -80,7 +80,7 @@ const BigButtons = () => {
   };
 
   const openSearch = () => {
-    useBigSearchStore.getState().reset();
+    useBigSearchStore.getState().clear();
     show('search');
   };
 
