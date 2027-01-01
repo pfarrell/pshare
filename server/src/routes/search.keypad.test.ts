@@ -313,7 +313,8 @@ test('names match from any word, across breaks, punctuation and accents', async 
   const word = madeUpWord()
   const cases: [string, string][] = [
     [`The ${word}les`, `${word}les`],
-    [`The ${word}tles`, `the${word}tles`],
+    // Two letters from the one above, or its taps would near-match this too.
+    [`The ${word}ttles`, `the${word}ttles`],
     [`Miles ${word}avis`, `${word}avis`],
     [`Ha ${word}miles`, `ha${word}miles`],
     [`AC/DC ${word}`, `acdc${word}`],
@@ -429,4 +430,135 @@ test('name keys follow new and renamed rows, and split words as the browser does
     ])
     assert.deepEqual(keys.map((row) => row.keys), [expected[i], expected[i], expected[i]], title)
   }
+})
+
+// Near matches (#113): with six taps or more, one tap missing from between the
+// first and last still finds the row.
+
+// `word` with a letter it doesn't have added inside, so the taps for `word` miss
+// exactly one character of the result.
+const nearOf = (word: string, extra = 'a') => word.slice(0, 5) + extra + word.slice(5)
+
+test('a skipped tap still finds the artist', async () => {
+  const user = await newUser('keypad-near-real')
+  const sets = await appSets()
+  const bands = {
+    james: await namedArtist('James Brown'),
+    junior: await namedArtist('Junior Brown/Red Simpson'),
+    dead: await namedArtist('Grateful Dead'),
+  }
+  const cases: [string, { id: number }][] = [
+    ['jaesbrown', bands.james], ['juiorbrown', bands.junior], ['grateul', bands.dead], ['gratefl', bands.dead],
+  ]
+  for (const [typed, band] of cases) {
+    const res = await appWithUser(user).request(`/search/keypad?taps=${tapsFor(sets, typed)}`)
+    const names = (await res.json()).names as Name[]
+    assert.ok(names.some((n) => n.kind === 'artist' && n.id === band.id), typed)
+  }
+})
+
+test('a skipped tap finds albums, playlists and songs', async () => {
+  const w = madeUpWord()
+  const { song, body } = await setup('keypad-near-kinds')
+  const artist = await namedArtist(`${madeUpWord()} maker`)
+  const album = await namedAlbum(`${nearOf(w)} record`, artist.id)
+  const playlist = await namedPlaylist(`${nearOf(w)} list`)
+  const track = await song(`${nearOf(w)} tune`)
+  const res = await body(w)
+  assert.deepEqual(res.names.map((n) => [n.kind, n.id]), [['playlist', playlist.id], ['album', album.id]])
+  assert.deepEqual(res.tracks.map((t) => t.id), [track.id])
+  assert.deepEqual(Object.keys(res.names[0]).sort(), ['favorite', 'id', 'kind', 'name', 'subtitle'])
+})
+
+test('exact names come before near ones, which rank whole, favorite, start, then name', async () => {
+  const w = madeUpWord()
+  const user = await newUser('keypad-near-names-rank')
+  await namedArtist(`Zed ${w}`)
+  await namedArtist(`Yo ${nearOf(w)}`)
+  await namedArtist(`${nearOf(w)} x`)
+  const starred = await namedArtist(`Young ${nearOf(w)}`)
+  await namedArtist(nearOf(w))
+  await createFavorite(user.id, 'artist', starred.id)
+  assert.deepEqual(shown(await namesFor(w, user)), [`Zed ${w}`, nearOf(w), `Young ${nearOf(w)}`, `${nearOf(w)} x`])
+})
+
+test('exact songs come before near ones, which rank whole, favorite, start, then title', async () => {
+  const w = madeUpWord()
+  const { song, ids, favorite } = await setup('keypad-near-songs-rank')
+  const exact = await song(`Zed ${w}`)
+  const later = await song(`Yo ${nearOf(w)}`)
+  const start = await song(`${nearOf(w)} x`)
+  const starred = await song(`Young ${nearOf(w)}`)
+  const whole = await song(nearOf(w))
+  await favorite(starred.id)
+  assert.deepEqual(await ids(w), [exact.id, whole.id, starred.id, start.id])
+  assert.equal((await ids(w)).includes(later.id), false)
+})
+
+test('a row that matches both ways appears once', async () => {
+  const w = madeUpWord()
+  const { song, body } = await setup('keypad-near-once')
+  const artist = await namedArtist(`${w} ${nearOf(w)}`)
+  const track = await song(`${w} ${nearOf(w)}`)
+  const res = await body(w)
+  assert.deepEqual(res.names.map((n) => n.id), [artist.id])
+  assert.deepEqual(res.tracks.map((t) => t.id), [track.id])
+})
+
+test('names and songs are filled separately', async () => {
+  const w = madeUpWord()
+  const { song, body } = await setup('keypad-near-groups')
+  for (const n of [1, 2, 3, 4]) await namedArtist(`${w} ${n}`)
+  await namedArtist(`${nearOf(w)} near`)
+  const track = await song(`${nearOf(w)} near`)
+  const res = await body(w)
+  assert.deepEqual(res.names.map((n) => n.name), [1, 2, 3, 4].map((n) => `${w} ${n}`))
+  assert.deepEqual(res.tracks.map((t) => t.id), [track.id])
+
+  const other = madeUpWord()
+  const songs = []
+  for (const n of [1, 2, 3, 4]) songs.push(await song(`${other} ${n}`))
+  await song(`${nearOf(other)} near`)
+  const band = await namedArtist(`${nearOf(other)} near`)
+  const reversed = await body(other)
+  assert.deepEqual(reversed.tracks.map((t) => t.id), songs.map((s) => s.id))
+  assert.deepEqual(reversed.names.map((n) => n.id), [band.id])
+})
+
+test('five taps find no near matches, six do', async () => {
+  const w = madeUpWord().slice(0, 6)
+  const { song, body } = await setup('keypad-near-min')
+  const name = `${w.slice(0, 3)}a${w.slice(3)}`
+  const artist = await namedArtist(name)
+  const track = await song(name)
+  const five = await body(w.slice(0, 5))
+  assert.deepEqual([five.names, five.tracks], [[], []])
+  const six = await body(w)
+  assert.deepEqual(six.names.map((n) => n.id), [artist.id])
+  assert.deepEqual(six.tracks.map((t) => t.id), [track.id])
+})
+
+test('a missing first tap, or two missing taps, find nothing', async () => {
+  const w = madeUpWord()
+  const { song, body } = await setup('keypad-near-limits')
+  await namedArtist(w)
+  await song(w)
+  const twoGaps = w.slice(0, 2) + w.slice(3, 6) + w.slice(7)
+  const twoTogether = w.slice(0, 3) + w.slice(5)
+  for (const typed of [w.slice(1), twoGaps, twoTogether]) {
+    const res = await body(typed)
+    assert.deepEqual([res.names, res.tracks], [[], []], typed)
+  }
+})
+
+test('near matches work from whatever characters each tap covers', async () => {
+  const w = madeUpWord()
+  const sets = ['aeiou0123456789', 'bcdfghjklm', 'npqrs', 'tvwxyz']
+  const { song, body } = await setup('keypad-near-sets')
+  const artist = await namedArtist(`${w}9 band`)
+  const track = await song(`${w}9 tune`)
+  // The second character is the one skipped.
+  const res = await body(`${w[0]}${w.slice(2)}9`, { sets })
+  assert.ok(res.names.some((n) => n.id === artist.id))
+  assert.ok(res.tracks.some((t) => t.id === track.id))
 })
