@@ -12,14 +12,15 @@ after(async () => {
   await cleanupFixtures()
 })
 
-// The two layouts of src/big/bigConfig.js.
-const LAYOUTS: Record<string, string[]> = {
-  4: ['abcdef0123456789', 'ghijkl', 'mnopqr', 'stuvwxyz'],
-  6: ['abcd0123456789', 'efgh', 'ijkl', 'mnop', 'qrst', 'uvwxyz'],
+// The characters each key of the app covers. Dynamic import of a computed URL: the
+// frontend file is outside this project's tsc root.
+const appSets = async (): Promise<string[]> => {
+  const { RANGES } = await import(new URL('../../../src/big/bigConfig.js', import.meta.url).href)
+  return RANGES.map((range: { chars: string }) => range.chars)
 }
 // What a user taps to spell `text` (already plain letters and digits).
-const tapsFor = (layout: string, text: string) =>
-  [...text].map((ch) => LAYOUTS[layout].find((set) => set.includes(ch))!).join(',')
+const tapsFor = (sets: string[], text: string) =>
+  [...text].map((ch) => sets.find((set) => set.includes(ch))!).join(',')
 
 const appWithUser = (user: any) => {
   const app = new Hono()
@@ -49,8 +50,8 @@ const setup = async (label: string) => {
     if (tagged) await tagTrack(track.id, tag.id)
     return track
   }
-  const find = async (text: string, { layout = '4', profileId = profile.id as number | string | null } = {}) => {
-    const qs = new URLSearchParams({ taps: tapsFor(layout, text) })
+  const find = async (text: string, { sets, profileId = profile.id as number | string | null }: { sets?: string[]; profileId?: number | string | null } = {}) => {
+    const qs = new URLSearchParams({ taps: tapsFor(sets ?? await appSets(), text) })
     if (profileId !== null) qs.set('profileId', String(profileId))
     const res = await appWithUser(user).request(`/search/keypad?${qs}`)
     assert.equal(res.status, 200)
@@ -62,30 +63,38 @@ const setup = async (label: string) => {
   return { user, artist, album, tag, profile, song, find, ids, favorite }
 }
 
-for (const layout of ['4', '6']) {
-  test(`GET /search/keypad matches titles from any word, across breaks, punctuation and accents (${layout} keys)`, async () => {
-    const { song, ids } = await setup(`keypad-match-${layout}`)
-    const thumping = await song('Tubthumping')
-    const stop = await song("Don't Stop")
-    const curly = await song('Can’t Wait')
-    const rem = await song('R.E.M. Blues')
-    const bjork = await song('Björk (Live)')
-    const nordic = await song('Smørrebrød')
+test('GET /search/keypad matches titles from any word, across breaks, punctuation and accents', async () => {
+  const { song, ids } = await setup('keypad-match')
+  const thumping = await song('Tubthumping')
+  const stop = await song("Don't Stop")
+  const curly = await song('Can’t Wait')
+  const rem = await song('R.E.M. Blues')
+  const bjork = await song('Björk (Live)')
+  const nordic = await song('Smørrebrød')
 
-    const expectOnly = async (text: string, track: { id: number }) =>
-      assert.deepEqual(await ids(text, { layout }), [track.id], text)
+  const expectOnly = async (text: string, track: { id: number }) =>
+    assert.deepEqual(await ids(text), [track.id], text)
 
-    await expectOnly('tubthumping', thumping)
-    await expectOnly('dontstop', stop)
-    await expectOnly('stop', stop)
-    await expectOnly('cantwait', curly)
-    await expectOnly('remblues', rem)
-    await expectOnly('bjorklive', bjork)
-    await expectOnly('smorrebrod', nordic)
-    // Not from the middle of a word.
-    assert.equal((await ids('humping', { layout })).includes(thumping.id), false)
-  })
-}
+  await expectOnly('tubthumping', thumping)
+  await expectOnly('dontstop', stop)
+  await expectOnly('stop', stop)
+  await expectOnly('cantwait', curly)
+  await expectOnly('remblues', rem)
+  await expectOnly('bjorklive', bjork)
+  await expectOnly('smorrebrod', nordic)
+  // Not from the middle of a word.
+  assert.equal((await ids('humping')).includes(thumping.id), false)
+})
+
+test('GET /search/keypad matches whatever characters each tap covers, not the app’s keys', async () => {
+  const { song, ids } = await setup('keypad-othersets')
+  const sets = ['aeiou0123456789', 'bcdfghjklm', 'npqrs', 'tvwxyz']
+  const vest = await song('Vest')
+  // A near miss: these sets tell it apart from “Vest”, though other ranges may not.
+  const ueus = await song('Ueus')
+  assert.deepEqual(await ids('vest', { sets }), [vest.id])
+  assert.deepEqual(await ids('ueus', { sets }), [ueus.id])
+})
 
 test('GET /search/keypad ranks whole title, favorites, start of title, then title', async () => {
   const { song, ids, favorite } = await setup('keypad-rank')
@@ -162,7 +171,7 @@ test('GET /search/keypad returns tracks in the search track shape', async () => 
 })
 
 test('GET /search/keypad requires a login', async () => {
-  const res = await appWithUser(null).request(`/search/keypad?taps=${tapsFor('4', 'ab')}`)
+  const res = await appWithUser(null).request(`/search/keypad?taps=${tapsFor(await appSets(), 'ab')}`)
   assert.equal(res.status, 401)
 })
 

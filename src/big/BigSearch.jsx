@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useAuthStore } from '../stores/authStore';
 import { useProfileFilterStore } from '../stores/profileFilterStore';
-import { KIND_LABEL, LAYOUTS, NAME_ROWS, SONG_ROWS } from './bigConfig';
+import { KIND_LABEL, NAME_ROWS, RANGES, RANGE_COLUMNS, SONG_ROWS } from './bigConfig';
 import { useBigLibraryStore } from './bigLibraryStore';
 import { useBigSearchStore } from './bigSearchStore';
 import { searchByTaps } from './rangeMatch';
@@ -32,16 +32,13 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
   const userId = useAuthStore((s) => s.user?.id);
   const profileId = useProfileFilterStore((s) => s.activeProfileId);
   const { items, status, load } = useBigLibraryStore();
-  const { layout, taps, tap, undo, clear, setLayout } = useBigSearchStore();
-  const { ranges, columns } = LAYOUTS[layout];
+  const { taps, tap, undo, clear } = useBigSearchStore();
 
   useEffect(() => { load(userId, profileId); }, [load, userId, profileId]);
 
-  const results = useMemo(() => searchByTaps(items, taps, ranges), [items, taps, ranges]);
-  const songs = useSongSearch(taps, ranges, userId, profileId);
+  const results = useMemo(() => searchByTaps(items, taps, RANGES), [items, taps]);
+  const songs = useSongSearch(taps, RANGES, userId, profileId);
   const rows = [...slots(results, NAME_ROWS, nameRow), ...slots(songs.tracks, SONG_ROWS, songRow)];
-  const layoutIds = Object.keys(LAYOUTS).map(Number);
-  const nextLayout = layoutIds[(layoutIds.indexOf(layout) + 1) % layoutIds.length];
   // An error message is about the last pick, so changing the search drops it.
   const edit = (action) => {
     onEdit();
@@ -60,18 +57,10 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
     <div className="big-search">
       <div className="big-half big-results">
         <div className="big-bar">
-          <button
-            type="button"
-            className="big-bar-button"
-            aria-label={`Switch to ${nextLayout} ranges`}
-            onClick={() => edit(() => setLayout(nextLayout))}
-          >
-            {layout} keys
-          </button>
           <div className="big-status" role="status">
             <div className="big-taps" data-testid="big-taps">
               {taps.length
-                ? <span>{taps.map((t) => ranges[t].label).join('  ')}</span>
+                ? <span>{taps.map((t) => RANGES[t].label).join('  ')}</span>
                 : <span className="big-taps-hint">Tap each letter’s range</span>}
             </div>
             <div className="big-note">{note}</div>
@@ -94,8 +83,8 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
         </div>
       </div>
       <div className="big-half big-keys">
-        <div className="big-ranges" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
-          {ranges.map((range, i) => (
+        <div className="big-ranges" style={{ gridTemplateColumns: `repeat(${RANGE_COLUMNS}, 1fr)` }}>
+          {RANGES.map((range, i) => (
             <button type="button" key={range.label} className="big-key" onClick={() => edit(() => tap(i))}>
               <span>{range.label}</span>
               {range.extra && <span className="big-key-extra">{range.extra}</span>}
