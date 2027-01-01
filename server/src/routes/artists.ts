@@ -444,11 +444,12 @@ artists.post('/:id/tracks/random', async (c) => {
       WHERE al.id IN (${ownAlbums}) AND al.title IS DISTINCT FROM '_Singles'
     ) AS found
   `.execute(db)).rows[0].found
-  // Written as a second IN list, not an OR on t.artist_id, so the usual case keeps its plan.
-  const albumTracks = sql`SELECT id FROM tracks WHERE album_id IN (${ownAlbums})`
+  // A UNION of id lists, not an OR on t.artist_id. Each list repeats approved = true:
+  // the indexes on album_id and artist_id only cover approved tracks.
+  const albumTracks = sql`SELECT id FROM tracks WHERE approved = true AND album_id IN (${ownAlbums})`
   const trackIds = hasOwnAlbumTracks
     ? albumTracks
-    : sql`${albumTracks} UNION SELECT id FROM tracks WHERE artist_id IN (${sql.join(ids)})`
+    : sql`${albumTracks} UNION SELECT id FROM tracks WHERE approved = true AND artist_id IN (${sql.join(ids)})`
   const rows = await sql<any>`
     SELECT t.id, t.title, t.track_number, t.duration_sec,
            al.id as album_id, al.title as album_title, al.image_path as album_image_path, al.release_year as album_release_year,

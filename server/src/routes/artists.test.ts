@@ -159,8 +159,12 @@ test('POST /artists/:id/tracks/random plays both for an artist with only _Single
   await db.updateTable('albums').set({ title: '_Singles' }).where('id', '=', singles.id).execute()
   const single = await createTrack('shuffle-singles-comp-single', singles.id, artist.id)
 
-  assert.deepEqual(await shuffled(artist.id), [track.id, single.id].sort((a, b) => a - b))
-  await db.updateTable('albums').set({ title: fixtureName('shuffle-singles-comp-singles') }).where('id', '=', singles.id).execute()
+  try {
+    assert.deepEqual(await shuffled(artist.id), [track.id, single.id].sort((a, b) => a - b))
+  } finally {
+    // cleanupFixtures finds albums by their fixture name.
+    await db.updateTable('albums').set({ title: fixtureName('shuffle-singles-comp-singles') }).where('id', '=', singles.id).execute()
+  }
 })
 
 test('POST /artists/:id/tracks/random leaves guest tracks out for an artist with an album of their own', async () => {
@@ -171,6 +175,24 @@ test('POST /artists/:id/tracks/random leaves guest tracks out for an artist with
   assert.deepEqual(await shuffled(artist.id), [ownTrack.id])
   // Even once that album's tracks are all excluded.
   assert.deepEqual(await shuffled(artist.id, { excludeTrackIds: [ownTrack.id] }), [])
+})
+
+test('POST /artists/:main/tracks/random plays an alias\'s compilation tracks when neither has an album', async () => {
+  const main = await createArtist('shuffle-alias-comp-main')
+  const { artist: alias, track } = await compilationOnly('shuffle-alias-comp')
+  await db.updateTable('artists').set({ alias_of_artist_id: main.id }).where('id', '=', alias.id).execute()
+
+  assert.deepEqual(await shuffled(main.id), [track.id])
+})
+
+test('POST /artists/:id/tracks/random leaves guest tracks out for an artist with a collaborator album', async () => {
+  const { artist } = await compilationOnly('shuffle-collab-and-guest')
+  const other = await createArtist('shuffle-collab-and-guest-other')
+  const collab = await createAlbum('shuffle-collab-and-guest-album', other.id)
+  await db.insertInto('artist_albums').values({ artist_id: artist.id, album_id: collab.id, role: 'collaborator' }).execute()
+  const collabTrack = await createTrack('shuffle-collab-and-guest-track', collab.id, other.id)
+
+  assert.deepEqual(await shuffled(artist.id), [collabTrack.id])
 })
 
 // --- aliases -------------------------------------------------------------
