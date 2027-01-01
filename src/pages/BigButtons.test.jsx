@@ -46,7 +46,11 @@ const onTiles = () => document.querySelector('.big-tiles') !== null;
 // What a user taps to spell `text`, whatever letters each key covers.
 const rangeFor = (ch) => RANGES.find((range) => range.chars.includes(ch));
 const spell = (text) => [...text].forEach((ch) => click(new RegExp(`^${rangeFor(ch).label}`)));
-const tapsShown = (text) => [...text].map((ch) => rangeFor(ch).label).join('  ');
+const tapsShown = (text) => [...text].map((ch) => rangeFor(ch).label[0]).join(' ');
+// The status area's three parts: the count, the code, and what is read out.
+const tapCount = () => document.querySelector('.big-taps-count')?.textContent ?? null;
+const tapCode = () => document.querySelector('.big-taps-code')?.textContent ?? null;
+const tapSpoken = () => document.querySelector('.big-sr-only')?.textContent ?? null;
 // Exit ignores taps just after a return to the tiles; this taps it after that.
 const exitAfterGuard = () => {
   const later = performance.now() + EXIT_GUARD_MS;
@@ -760,6 +764,56 @@ describe('range search', () => {
     expect(screen.getByText('Tap each letter’s range')).toBeInTheDocument();
   });
 
+  const spoken = (text) => [...text].map((ch) => rangeFor(ch).label).join(', ');
+
+  test('shows each tap as the first letter of its range, after the number of taps', async () => {
+    await openSearch();
+    await search('grateful');
+    expect(tapCode()).toBe(tapsShown('grateful'));
+    expect(tapCode()).toBe('G M A S A A S G');
+    expect(tapCount()).toBe('8');
+    // The count comes first, outside the part that is cut off.
+    const taps = screen.getByTestId('big-taps');
+    expect(taps.firstChild).toHaveClass('big-taps-count');
+    expect(taps.querySelector('.big-taps-code .big-taps-count')).toBeNull();
+  });
+
+  test('a screen reader hears the count and the full ranges, not the letters', async () => {
+    await openSearch();
+    await search('g');
+    expect(tapSpoken()).toBe(`1 tap: ${spoken('g')}`);
+    await search('ra');
+    expect(tapSpoken()).toBe(`3 taps: ${spoken('gra')}`);
+    const status = screen.getByTestId('big-taps').closest('[role="status"]');
+    expect(status).not.toBeNull();
+    expect(document.querySelector('.big-sr-only').closest('[aria-hidden]')).toBeNull();
+    expect(document.querySelector('.big-taps-count')).toHaveAttribute('aria-hidden', 'true');
+    expect(document.querySelector('.big-taps-code')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('Undo and Clear update the count and the letters; with no taps there is only the hint', async () => {
+    await openSearch();
+    const expectHintOnly = () => {
+      expect(screen.getByTestId('big-taps').textContent).toBe('Tap each letter’s range');
+      expect([tapCount(), tapCode(), tapSpoken()]).toEqual([null, null, null]);
+    };
+    expectHintOnly();
+    await search('gra');
+    click('⌫ Undo');
+    expect([tapCount(), tapCode(), tapSpoken()]).toEqual(['2', tapsShown('gr'), `2 taps: ${spoken('gr')}`]);
+    click('Clear');
+    expectHintOnly();
+    await search('g');
+    click('⌫ Undo');
+    expectHintOnly();
+  });
+
+  test('the count is every tap, past what the server is sent', async () => {
+    await openSearch();
+    await act(async () => useBigSearchStore.setState({ taps: Array(70).fill(0) }));
+    expect(tapCount()).toBe('70');
+  });
+
   test('rows go blank on each change, and late answers are ignored', async () => {
     const answers = deferred();
     const { baseElement } = await openSearch();
@@ -824,7 +878,7 @@ describe('range search', () => {
 
     await act(async () => click('Retry'));
     expect(apiService.searchKeypad.mock.calls).toEqual([[chars('be')], [chars('be')]]);
-    expect(screen.getByTestId('big-taps').textContent).toBe(tapsShown('be'));
+    expect(tapCode()).toBe(tapsShown('be'));
     expect(note(baseElement)).toBe('');
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     expect(titles(baseElement)).toEqual(['Abbey Road', 'Beach Day']);
@@ -940,7 +994,7 @@ describe('range search', () => {
     fireEvent.click(screen.getByText('Abbey Road'));
     expect(await screen.findByText('Couldn’t play that')).toBeInTheDocument();
     expect(screen.getByText('Abbey Road')).toBeInTheDocument();
-    expect(screen.getByTestId('big-taps').textContent).toBe(tapsShown('be'));
+    expect(tapCode()).toBe(tapsShown('be'));
     // The message goes away as soon as the search changes.
     await search('a');
     expect(screen.queryByText('Couldn’t play that')).not.toBeInTheDocument();

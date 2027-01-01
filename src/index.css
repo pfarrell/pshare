@@ -4927,12 +4927,18 @@ body:has(.jukebox-app) {
 .big-bar { flex: 0 0 64px; min-height: 0; display: flex; align-items: stretch; }
 .big-mode .big-bar-button { flex: 0 0 auto; min-width: 72px; height: 64px; font-size: 1.05rem; font-weight: 600; }
 .big-status { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 8px; }
-/* The newest taps stay visible when the line overflows. */
-.big-taps { display: flex; justify-content: flex-end; overflow: hidden; white-space: pre; font-weight: 700; font-size: 1.05rem; }
-.big-taps span { flex: 0 0 auto; margin-right: auto; }
+/* Search's status: the count of taps, then the code. Only the code is cut off,
+   from its oldest end, so the newest taps stay visible when it overflows. Padding
+   and type are sized so 12 of the widest letter fit a 390px phone beside Retry. */
+.big-search .big-status { padding: 0 4px; }
+.big-taps { position: relative; display: flex; align-items: baseline; white-space: pre; font-weight: 700; font-size: 0.95rem; }
+.big-taps-count { flex: 0 0 auto; margin-right: 6px; color: #93c5fd; }
+.big-taps-code { flex: 1; min-width: 0; display: flex; justify-content: flex-end; overflow: hidden; }
+.big-taps-code > span { flex: 0 0 auto; margin-right: auto; }
+.big-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The hint wraps: beside Retry it may not fit a phone on one line. Small enough
    that it and the note stay within the bar at 320px wide. */
-.big-taps span.big-taps-hint { flex-shrink: 1; white-space: normal; font-size: 0.85rem; line-height: 1.15; }
+.big-taps-hint { flex: 0 1 auto; margin-right: auto; white-space: normal; font-size: 0.85rem; line-height: 1.15; }
 .big-note { font-size: 0.9rem; color: #facc15; min-height: 1.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .big-rows { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }

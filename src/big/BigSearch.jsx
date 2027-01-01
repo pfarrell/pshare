@@ -47,9 +47,20 @@ const BigSearch = ({ busyKey, message, onEdit, onPick, onClose }) => {
         <div className="big-bar">
           <div className="big-status" role="status">
             <div className="big-taps" data-testid="big-taps">
-              {taps.length
-                ? <span>{taps.map((t) => RANGES[t].label).join('  ')}</span>
-                : <span className="big-taps-hint">Tap each letter’s range</span>}
+              {taps.length ? (
+                <>
+                  {/* Each tap is its range's first letter; the count stays put when the code is cut off. */}
+                  <span className="big-taps-count" aria-hidden="true">{taps.length}</span>
+                  <span className="big-taps-code" aria-hidden="true">
+                    <span>{taps.map((t) => RANGES[t].label[0]).join(' ')}</span>
+                  </span>
+                  <span className="big-sr-only">
+                    {`${taps.length} ${taps.length === 1 ? 'tap' : 'taps'}: ${taps.map((t) => RANGES[t].label).join(', ')}`}
+                  </span>
+                </>
+              ) : (
+                <span className="big-taps-hint">Tap each letter’s range</span>
+              )}
             </div>
             <div className="big-note">{note}</div>
           </div>
