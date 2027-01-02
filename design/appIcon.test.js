@@ -83,10 +83,31 @@ describe.each(ICONS)('%s', (name, size) => {
       edge.push(png.at(i, 0), png.at(i, size - 1), png.at(0, i), png.at(size - 1, i));
     }
     expect(edge.filter((p) => p.join() !== BACKGROUND.join())).toEqual([]);
-    // Just inside the edge too: a faint frame further in is still a border.
-    const inset = Math.round(size * 0.1);
-    expect(png.at(inset, size / 2)).toEqual(BACKGROUND);
-    expect(png.at(size - inset, size / 2)).toEqual(BACKGROUND);
+  });
+
+  it('has nothing but background around the note', () => {
+    // Anywhere outside the note, past its antialiased fringe: a faint frame
+    // further in than the edge is still a border.
+    const stray = [];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const nearNote = x >= box.left - 2 && x < box.right + 2 && y >= box.top - 2 && y < box.bottom + 2;
+        if (!nearNote && png.at(x, y).join() !== BACKGROUND.join()) stray.push([x, y]);
+      }
+    }
+    expect(stray).toEqual([]);
+  });
+
+  it('draws the note in #e0c9ff', () => {
+    const counts = new Map();
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const color = png.at(x, y).join();
+        if (color !== BACKGROUND.join()) counts.set(color, (counts.get(color) ?? 0) + 1);
+      }
+    }
+    const [commonest] = [...counts].reduce((a, b) => (b[1] > a[1] ? b : a));
+    expect(commonest).toBe(NOTE.join());
   });
 
   it('has a note 67% of the height, centered and not stretched', () => {
@@ -97,4 +118,10 @@ describe.each(ICONS)('%s', (name, size) => {
     expect(Math.abs((box.left + box.right) / 2 - size / 2)).toBeLessThanOrEqual(1);
     expect(Math.abs((box.top + box.bottom) / 2 - size / 2)).toBeLessThanOrEqual(1);
   });
+});
+
+it('has a source SVG with the same two colors', () => {
+  const svg = readFileSync(resolve(__dirname, 'app-icon.svg'), 'utf8');
+  const hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  expect(svg.match(/fill="[^"]*"/g)).toEqual([`fill="${hex(BACKGROUND)}"`, `fill="${hex(NOTE)}"`]);
 });
